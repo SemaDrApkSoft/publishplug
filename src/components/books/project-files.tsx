@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Download, FileUp, Loader2, Paperclip, Trash2 } from "lucide-react";
+import { CheckCircle2, Download, FileUp, Loader2, MessageSquareWarning, Paperclip, Trash2 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
@@ -86,10 +87,11 @@ export function ProjectFiles({
     await onChange();
   }
 
-  const List = ({ items, empty }: { items: ProjectFile[]; empty: string }) => (
+  const List = ({ items, empty, review }: { items: ProjectFile[]; empty: string; review?: boolean }) => (
     <ul className="mt-3 space-y-2">
       {items.map((f) => (
-        <li key={f.id} className="flex items-center justify-between gap-3 rounded-xl bg-paper px-3 py-2.5 text-sm">
+        <li key={f.id} className="rounded-xl bg-paper px-3 py-2.5 text-sm">
+         <div className="flex items-center justify-between gap-3">
           <span className="flex min-w-0 items-center gap-2">
             <Paperclip className="h-4 w-4 shrink-0 text-brand-deep" />
             <span className="min-w-0">
@@ -111,6 +113,8 @@ export function ProjectFiles({
               </Button>
             )}
           </span>
+         </div>
+          {review && <FileReview file={f} canReview={!isStaff} projectId={projectId} onChange={onChange} />}
         </li>
       ))}
       {items.length === 0 && <li className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">{empty}</li>}
@@ -121,7 +125,7 @@ export function ProjectFiles({
     <div className="space-y-8">
       <div>
         <p className="eyebrow">From the team</p>
-        <List items={deliverables} empty="Drafts, covers and final files from our team will appear here." />
+        <List items={deliverables} review empty="Drafts, covers and final files from our team will appear here." />
       </div>
       <div>
         <p className="eyebrow">{isStaff ? "From the author" : "Your files"}</p>
@@ -140,6 +144,80 @@ export function ProjectFiles({
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">Up to 200 MB per file. Uploading the same type again keeps earlier versions.</p>
+    </div>
+  );
+}
+
+function FileReview({
+  file,
+  canReview,
+  projectId,
+  onChange,
+}: {
+  file: ProjectFile;
+  canReview: boolean;
+  projectId: string;
+  onChange: () => Promise<unknown>;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const status = file.review_status ?? "pending";
+
+  async function review(next: "approved" | "changes") {
+    if (next === "changes" && !note.trim()) {
+      toast.error("Tell the team what to change");
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase
+      .from("project_files")
+      .update({ review_status: next, review_note: next === "changes" ? note.trim().slice(0, 2000) : null })
+      .eq("id", file.id);
+    if (!error) {
+      await supabase.from("messages").insert({
+        project_id: projectId,
+        body: next === "approved" ? `Approved ${file.name}.` : `Changes requested on ${file.name}: ${note.trim().slice(0, 2000)}`,
+      });
+    }
+    setBusy(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(next === "approved" ? "Approved" : "Change request sent");
+    setAsking(false);
+    setNote("");
+    await onChange();
+  }
+
+  return (
+    <div className="mt-2 border-t border-border pt-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs">
+          {status === "approved" && <span className="inline-flex items-center gap-1 font-semibold text-success"><CheckCircle2 className="h-3.5 w-3.5" /> Approved</span>}
+          {status === "changes" && <span className="inline-flex items-center gap-1 font-semibold text-flame"><MessageSquareWarning className="h-3.5 w-3.5" /> Changes requested</span>}
+          {status === "pending" && <span className="text-muted-foreground">Waiting for {canReview ? "your" : "the author's"} review</span>}
+        </span>
+        {canReview && status !== "approved" && !asking && (
+          <span className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setAsking(true)} disabled={busy}>Request changes</Button>
+            <Button size="sm" variant="brand" onClick={() => review("approved")} disabled={busy}>
+              {busy ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} Approve
+            </Button>
+          </span>
+        )}
+      </div>
+      {file.review_note && status === "changes" && <p className="mt-1 text-xs text-muted-foreground">“{file.review_note}”</p>}
+      {asking && (
+        <div className="mt-2 space-y-2">
+          <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What should the team change?" aria-label={`Changes for ${file.name}`} />
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>Cancel</Button>
+            <Button size="sm" variant="brand" onClick={() => review("changes")} disabled={busy}>Send request</Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

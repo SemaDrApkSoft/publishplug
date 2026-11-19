@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { Suspense, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -24,6 +24,10 @@ import { CheckoutDialog } from "@/components/books/checkout-dialog";
 import { MessageThread } from "@/components/books/message-thread";
 import { ProjectFiles } from "@/components/books/project-files";
 import { StaffControls } from "@/components/books/staff-controls";
+import { ManuscriptEditor } from "@/components/books/manuscript-editor";
+import { BookBrief } from "@/components/books/book-brief";
+import { NextSteps, type WorkspaceTab } from "@/components/books/next-steps";
+import { briefQuery, manuscriptQuery } from "@/lib/workspace";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsStaff } from "@/lib/roles";
 import { supabase } from "@/integrations/supabase/client";
@@ -33,7 +37,11 @@ import { PACKAGES, formatMoney, quoteTotals, type PackageCode } from "@/lib/pric
 import { stageIndex, stageInfo } from "@/lib/stages";
 
 export const Route = createFileRoute("/_authenticated/books/$bookId")({
-  loader: ({ context, params }) => context.queryClient.ensureQueryData(bookQuery(params.bookId)),
+  loader: ({ context, params }) => {
+    void context.queryClient.prefetchQuery(manuscriptQuery(params.bookId));
+    void context.queryClient.prefetchQuery(briefQuery(params.bookId));
+    return context.queryClient.ensureQueryData(bookQuery(params.bookId));
+  },
   head: () => ({
     meta: [
       { title: "Your book — Publish Plug" },
@@ -269,33 +277,15 @@ function BookPage() {
       </div>
 
       {project.stage !== "draft" && (
-        <section className="mt-6 rounded-3xl border border-border bg-card p-6 shadow-soft md:p-8">
-          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-baseline">
-            <h2 className="text-2xl font-medium">Book workspace</h2>
-            <p className="text-sm text-muted-foreground">
-              {ordered ? "Share files and talk to the team working on your book." : "Questions about your quote? Message the team."}
-            </p>
-          </div>
-          <Tabs key={ordered ? "ordered" : "quoted"} defaultValue={ordered ? "files" : "messages"} className="mt-6">
-            <TabsList>
-              {ordered && <TabsTrigger value="files">Files</TabsTrigger>}
-              <TabsTrigger value="messages">Messages</TabsTrigger>
-            </TabsList>
-            {ordered && (
-              <TabsContent value="files" className="mt-6">
-                <ProjectFiles projectId={project.id} files={files} userId={user.id} isStaff={isStaff} onChange={refresh} />
-              </TabsContent>
-            )}
-            <TabsContent value="messages" className="mt-6">
-              <MessageThread
-                projectId={project.id}
-                userId={user.id}
-                ownerId={project.owner_id}
-                authorLabel={project.author_name || "Author"}
-              />
-            </TabsContent>
-          </Tabs>
-        </section>
+        <Workspace
+          key={ordered ? "ordered" : "quoted"}
+          project={project}
+          files={files}
+          ordered={ordered}
+          isStaff={isStaff}
+          userId={user.id}
+          onChange={refresh}
+        />
       )}
 
       <CheckoutDialog
@@ -307,6 +297,86 @@ function BookPage() {
         onPaid={refresh}
       />
     </AppShell>
+  );
+}
+
+function Workspace({
+  project,
+  files,
+  ordered,
+  isStaff,
+  userId,
+  onChange,
+}: {
+  project: Project;
+  files: ProjectFile[];
+  ordered: boolean;
+  isStaff: boolean;
+  userId: string;
+  onChange: () => Promise<unknown>;
+}) {
+  const [tab, setTab] = useState<WorkspaceTab>(ordered ? "start" : "messages");
+  const { data: manuscript } = useQuery({ ...manuscriptQuery(project.id), enabled: ordered });
+  const { data: brief } = useQuery({ ...briefQuery(project.id), enabled: ordered });
+  const locked = !isStaff && (project.stage === "publishing" || project.stage === "launched");
+  const isIdea = project.source_type === "idea";
+  const loading = <div className="h-64 animate-pulse rounded-2xl bg-muted" />;
+
+  function go(t: WorkspaceTab) {
+    setTab(t);
+    document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  return (
+    <section id="workspace" className="mt-6 scroll-mt-6 rounded-3xl border border-border bg-card p-6 shadow-soft md:p-8">
+      <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-baseline">
+        <h2 className="text-2xl font-medium">Book workspace</h2>
+        <p className="text-sm text-muted-foreground">
+          {ordered ? "Write, share files and talk to the team working on your book." : "Questions about your quote? Message the team."}
+        </p>
+      </div>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as WorkspaceTab)} className="mt-6">
+        <TabsList className="h-auto flex-wrap justify-start">
+          {ordered && <TabsTrigger value="start">Next steps</TabsTrigger>}
+          {ordered && isIdea && <TabsTrigger value="brief">Brief</TabsTrigger>}
+          {ordered && <TabsTrigger value="manuscript">Manuscript</TabsTrigger>}
+          {ordered && !isIdea && <TabsTrigger value="brief">Brief</TabsTrigger>}
+          {ordered && <TabsTrigger value="files">Files</TabsTrigger>}
+          <TabsTrigger value="messages">Messages</TabsTrigger>
+        </TabsList>
+        {ordered && (
+          <>
+            <TabsContent value="start" className="mt-6">
+              <NextSteps
+                project={project}
+                files={files}
+                manuscriptWords={manuscript?.word_count ?? 0}
+                briefSent={!!brief?.submitted_at}
+                isStaff={isStaff}
+                onGo={go}
+                onChange={onChange}
+              />
+            </TabsContent>
+            <TabsContent value="brief" className="mt-6">
+              <Suspense fallback={loading}>
+                <BookBrief projectId={project.id} isIdea={isIdea} onSent={() => setTab("start")} />
+              </Suspense>
+            </TabsContent>
+            <TabsContent value="manuscript" className="mt-6">
+              <Suspense fallback={loading}>
+                <ManuscriptEditor projectId={project.id} title={project.title} author={project.author_name ?? ""} readOnly={locked} />
+              </Suspense>
+            </TabsContent>
+            <TabsContent value="files" className="mt-6">
+              <ProjectFiles projectId={project.id} files={files} userId={userId} isStaff={isStaff} onChange={onChange} />
+            </TabsContent>
+          </>
+        )}
+        <TabsContent value="messages" className="mt-6">
+          <MessageThread projectId={project.id} userId={userId} ownerId={project.owner_id} authorLabel={project.author_name || "Author"} />
+        </TabsContent>
+      </Tabs>
+    </section>
   );
 }
 

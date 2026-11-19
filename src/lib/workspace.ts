@@ -66,3 +66,23 @@ export function formatBytes(n: number | null | undefined) {
   if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
+
+export const manuscriptQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["manuscript", projectId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("manuscripts").select("*").eq("project_id", projectId).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+
+export const briefQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["brief", projectId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("book_briefs").select("*").eq("project_id", projectId).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });

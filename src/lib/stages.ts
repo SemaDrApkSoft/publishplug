@@ -5,10 +5,10 @@ export type Stage = Database["public"]["Enums"]["project_stage"];
 export const STAGES: { key: Stage; label: string; next: string }[] = [
   { key: "draft", label: "Draft", next: "Finish setting up your book and request a quote" },
   { key: "quoted", label: "Quoted", next: "Review your quote and place the order" },
-  { key: "ordered", label: "Ordered", next: "Upload your manuscript or recordings in the workspace below — our team is getting started" },
-  { key: "content", label: "Content", next: "Writing and editing are under way" },
+  { key: "ordered", label: "Ordered", next: "Hand over your material in the workspace below, then press Start my book" },
+  { key: "content", label: "Content", next: "Writing and editing are under way — keep working in the Manuscript tab" },
   { key: "design", label: "Design", next: "Cover, interior and ebook files are being made" },
-  { key: "review", label: "In review", next: "Review your deliverables and approve them" },
+  { key: "review", label: "In review", next: "Approve each file from the team, then send your book to publishing" },
   { key: "publishing", label: "Publishing", next: "ISBNs, final files and store set-up" },
   { key: "launched", label: "Launched", next: "Your book is live — keep the launch going" },
 ];
