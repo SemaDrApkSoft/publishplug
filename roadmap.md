@@ -14,8 +14,10 @@
 ## Phase 2
 - [x] Book workspace after payment: file uploads with versions, messages thread
 - [x] Team board: project list, stage changes, custom quotes, deliverable uploads
-- [ ] Rich text editor with autosave, .docx import/export, mock transcripts
-- [ ] Author approval of deliverables
+- [x] After-payment next steps: hand-over checklist + "Start my book"
+- [x] Book brief (ghostwriting intake), manuscript editor with autosave, Word import/export
+- [x] Author approval of team files (approve / request changes → Approve & publish)
+- [ ] Mock transcripts for audio/interview books
 
 ## Phase 3
 - [ ] Design forms + spine/cover-size calculator, print-ready checklist
