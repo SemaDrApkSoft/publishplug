@@ -217,6 +217,47 @@ export type Database = {
           },
         ]
       }
+      print_specs: {
+        Row: {
+          binding: string
+          checks: Json
+          page_count: number
+          paper: string
+          project_id: string
+          trim_size: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          binding?: string
+          checks?: Json
+          page_count?: number
+          paper?: string
+          project_id: string
+          trim_size?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          binding?: string
+          checks?: Json
+          page_count?: number
+          paper?: string
+          project_id?: string
+          trim_size?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "print_specs_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string

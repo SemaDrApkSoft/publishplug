@@ -28,6 +28,7 @@ import { ManuscriptEditor } from "@/components/books/manuscript-editor";
 import { BookBrief } from "@/components/books/book-brief";
 import { NextSteps, type WorkspaceTab } from "@/components/books/next-steps";
 import { briefQuery, manuscriptQuery } from "@/lib/workspace";
+import { PrintPrep } from "@/components/books/print-prep";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsStaff } from "@/lib/roles";
 import { supabase } from "@/integrations/supabase/client";
@@ -342,6 +343,7 @@ function Workspace({
           {ordered && <TabsTrigger value="manuscript">Manuscript</TabsTrigger>}
           {ordered && !isIdea && <TabsTrigger value="brief">Brief</TabsTrigger>}
           {ordered && <TabsTrigger value="files">Files</TabsTrigger>}
+          {ordered && <TabsTrigger value="print">Print prep</TabsTrigger>}
           <TabsTrigger value="messages">Messages</TabsTrigger>
         </TabsList>
         {ordered && (
@@ -369,6 +371,9 @@ function Workspace({
             </TabsContent>
             <TabsContent value="files" className="mt-6">
               <ProjectFiles projectId={project.id} files={files} userId={userId} isStaff={isStaff} onChange={onChange} />
+            </TabsContent>
+            <TabsContent value="print" className="mt-6">
+              <PrintPrep projectId={project.id} readOnly={locked} />
             </TabsContent>
           </>
         )}

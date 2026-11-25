@@ -43,6 +43,13 @@
       "when": 1795016050222,
       "tag": "0005_author_workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795644002911,
+      "tag": "0006_print_specs",
+      "breakpoints": true
     }
   ]
 }

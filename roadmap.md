@@ -20,7 +20,7 @@
 - [ ] Mock transcripts for audio/interview books
 
 ## Phase 3
-- [ ] Design forms + spine/cover-size calculator, print-ready checklist
+- [x] Spine/cover-size calculator, print-ready checklist (Print prep tab)
 - [ ] Publish checklist: ISBN requests with barcode, distribution rows
 - [ ] Launch hub: dated tasks, book website preview, marketing requests
 

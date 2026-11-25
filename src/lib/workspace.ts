@@ -86,3 +86,13 @@ export const briefQuery = (projectId: string) =>
       return data;
     },
   });
+
+export const printSpecsQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["print-specs", projectId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("print_specs").select("*").eq("project_id", projectId).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });

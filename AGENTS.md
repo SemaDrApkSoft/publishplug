@@ -42,3 +42,4 @@ use the editor.
 - The in-app manuscript (TipTap JSON in `manuscripts`) and book brief (`book_briefs.answers`) autosave via the browser client; Word import/export lives in `src/lib/docx.ts` and is loaded with dynamic import only (browser-only libs).
 <!-- AGENT-MEMORY:END -->
 
+- Print specs (trim, paper, binding, pages, checklist) live in `print_specs`, one row per book; cover maths only in `src/lib/print.ts` (tested).

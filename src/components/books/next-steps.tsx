@@ -7,7 +7,7 @@ import type { Project, ProjectFile } from "@/lib/books";
 import type { SourceType } from "@/lib/pricing";
 import { allDeliverablesApproved, canStart, startSteps } from "@/lib/writing";
 
-export type WorkspaceTab = "start" | "brief" | "manuscript" | "files" | "messages";
+export type WorkspaceTab = "start" | "brief" | "manuscript" | "files" | "print" | "messages";
 
 /** The author's to-do panel after paying: what to hand over, then what happens next. */
 export function NextSteps({
