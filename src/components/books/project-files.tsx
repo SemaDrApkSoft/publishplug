@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Download, FileUp, Loader2, MessageSquareWarning, Paperclip, Trash2 } from "lucide-react";
+import { CheckCircle2, Download, FileUp, Heart, Loader2, MessageSquareWarning, Paperclip, Ruler, Trash2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { TRIM_SIZES, PAPERS, BINDINGS, coverSize, toMm, type Binding, type Paper, type TrimSize } from "@/lib/print";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -11,6 +13,9 @@ import {
   DELIVERABLE_KINDS,
   FILE_KIND_LABELS,
   MAX_UPLOAD_BYTES,
+  SAMPLE_KIND,
+  STAFF_UPLOAD_KINDS,
+  printSpecsQuery,
   formatBytes,
   storagePath,
   type FileKind,
@@ -29,13 +34,14 @@ export function ProjectFiles({
   isStaff: boolean;
   onChange: () => Promise<unknown>;
 }) {
-  const kinds = isStaff ? DELIVERABLE_KINDS : AUTHOR_KINDS;
+  const kinds = isStaff ? STAFF_UPLOAD_KINDS : AUTHOR_KINDS;
   const [kind, setKind] = useState<FileKind>(kinds[0]!);
   const [uploading, setUploading] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   const yours = files.filter((f) => AUTHOR_KINDS.includes(f.kind as FileKind));
   const deliverables = files.filter((f) => DELIVERABLE_KINDS.includes(f.kind as FileKind));
+  const samples = files.filter((f) => f.kind === SAMPLE_KIND);
 
   async function upload(list: FileList | null) {
     if (!list?.length) return;
@@ -47,6 +53,7 @@ export function ProjectFiles({
         const up = await supabase.storage.from("project-files").upload(path, file);
         if (up.error) throw up.error;
         const version = files.filter((f) => f.kind === kind).length + 1;
+        // samples are options, not versions: number them as Option 1, 2, 3…
         const ins = await supabase.from("project_files").insert({
           project_id: projectId,
           kind,
@@ -97,7 +104,7 @@ export function ProjectFiles({
             <span className="min-w-0">
               <span className="block truncate font-medium">{f.name}</span>
               <span className="block text-xs text-muted-foreground">
-                {FILE_KIND_LABELS[f.kind as FileKind] ?? f.kind} · v{f.version}
+                {FILE_KIND_LABELS[f.kind as FileKind] ?? f.kind} · {f.kind === SAMPLE_KIND ? `Option ${f.version}` : `v${f.version}`}
                 {f.size_bytes ? ` · ${formatBytes(f.size_bytes)}` : ""} ·{" "}
                 {new Date(f.created_at).toLocaleDateString(undefined, { dateStyle: "medium" })}
               </span>
@@ -114,7 +121,8 @@ export function ProjectFiles({
             )}
           </span>
          </div>
-          {review && <FileReview file={f} canReview={!isStaff} projectId={projectId} onChange={onChange} />}
+          {review && f.kind === SAMPLE_KIND && <SamplePick file={f} canPick={!isStaff} projectId={projectId} onChange={onChange} />}
+          {review && f.kind !== SAMPLE_KIND && <FileReview file={f} canReview={!isStaff} projectId={projectId} onChange={onChange} />}
         </li>
       ))}
       {items.length === 0 && <li className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">{empty}</li>}
@@ -124,13 +132,23 @@ export function ProjectFiles({
   return (
     <div className="space-y-8">
       <div>
-        <p className="eyebrow">From the team</p>
+        <p className="eyebrow">Design samples</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {isStaff
+            ? "Send as many cover or layout options as you like. The author picks a favourite and can leave a note."
+            : "Options from our designers. Pick the one you like best and tell us why."}
+        </p>
+        <List items={samples} review empty={isStaff ? "No samples yet. Choose “Design sample” below and upload your options." : "Design options from our team will appear here."} />
+      </div>
+      <div>
+        <p className="eyebrow">From the team · final files</p>
         <List items={deliverables} review empty="Drafts, covers and final files from our team will appear here." />
       </div>
       <div>
         <p className="eyebrow">{isStaff ? "From the author" : "Your files"}</p>
         <List items={yours} empty={isStaff ? "The author hasn't uploaded anything yet." : "Upload your manuscript, recordings or reference material."} />
       </div>
+      {isStaff && <PrintSizeHint projectId={projectId} />}
       <div className="flex flex-col gap-3 rounded-2xl border border-border p-4 sm:flex-row sm:items-center">
         <Select value={kind} onValueChange={(v) => setKind(v as FileKind)}>
           <SelectTrigger className="sm:w-52" aria-label="File type"><SelectValue /></SelectTrigger>
@@ -140,7 +158,7 @@ export function ProjectFiles({
         </Select>
         <input ref={input} type="file" multiple className="sr-only" onChange={(e) => upload(e.target.files)} aria-label="Choose files to upload" />
         <Button variant="brand" className="sm:ml-auto" onClick={() => input.current?.click()} disabled={uploading}>
-          {uploading ? <Loader2 className="animate-spin" /> : <FileUp />} {isStaff ? "Upload deliverable" : "Upload files"}
+          {uploading ? <Loader2 className="animate-spin" /> : <FileUp />} {isStaff ? (kind === SAMPLE_KIND ? "Upload samples" : "Upload final file") : "Upload files"}
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">Up to 200 MB per file. Uploading the same type again keeps earlier versions.</p>
@@ -215,6 +233,79 @@ function FileReview({
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>Cancel</Button>
             <Button size="sm" variant="brand" onClick={() => review("changes")} disabled={busy}>Send request</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PrintSizeHint({ projectId }: { projectId: string }) {
+  const { data } = useQuery(printSpecsQuery(projectId));
+  if (!data) {
+    return <p className="rounded-2xl bg-muted p-4 text-sm text-muted-foreground"><Ruler className="mr-1 inline h-4 w-4" /> No print size set yet — fill in the Print prep tab first so the cover is made to the right size.</p>;
+  }
+  const t = data.trim_size as TrimSize, p = data.paper as Paper, b = data.binding as Binding;
+  const c = coverSize(t, p, b, data.page_count);
+  return (
+    <div className="rounded-2xl bg-muted p-4 text-sm">
+      <p className="font-medium"><Ruler className="mr-1 inline h-4 w-4" /> Make the cover to this size</p>
+      <p className="mt-1 text-muted-foreground">
+        {TRIM_SIZES[t]?.label ?? t} · {PAPERS[p]?.label ?? p} · {BINDINGS[b] ?? b} · {data.page_count} pages
+      </p>
+      <p className="mt-1">
+        Full cover {c.width.toFixed(3)}" × {c.height.toFixed(3)}" ({toMm(c.width)} × {toMm(c.height)} mm) · spine {c.spine.toFixed(3)}" ({toMm(c.spine)} mm)
+      </p>
+    </div>
+  );
+}
+
+function SamplePick({ file, canPick, projectId, onChange }: { file: ProjectFile; canPick: boolean; projectId: string; onChange: () => Promise<unknown> }) {
+  const [note, setNote] = useState(file.review_note ?? "");
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const fav = file.review_status === "favourite";
+
+  async function pick(next: boolean) {
+    setBusy(true);
+    const { error } = await supabase
+      .from("project_files")
+      .update({ review_status: next ? "favourite" : null, review_note: next ? note.trim().slice(0, 2000) || null : null })
+      .eq("id", file.id);
+    if (!error && next) {
+      await supabase.from("messages").insert({
+        project_id: projectId,
+        body: `My favourite sample is ${file.name} (Option ${file.version}).${note.trim() ? ` ${note.trim().slice(0, 2000)}` : ""}`,
+      });
+    }
+    setBusy(false);
+    if (error) { toast.error(error.message); return; }
+    toast.success(next ? "Favourite sent to the team" : "Favourite removed");
+    setOpen(false);
+    await onChange();
+  }
+
+  return (
+    <div className="mt-2 border-t border-border pt-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs">
+          {fav
+            ? <span className="inline-flex items-center gap-1 font-semibold text-flame"><Heart className="h-3.5 w-3.5 fill-current" /> {canPick ? "Your favourite" : "Author's favourite"}</span>
+            : <span className="text-muted-foreground">{canPick ? "Not picked" : "Not picked by the author"}</span>}
+        </span>
+        {canPick && !open && (
+          fav
+            ? <Button size="sm" variant="ghost" onClick={() => pick(false)} disabled={busy}>Unpick</Button>
+            : <Button size="sm" variant="brand" onClick={() => setOpen(true)} disabled={busy}><Heart /> Pick as favourite</Button>
+        )}
+      </div>
+      {fav && file.review_note && <p className="mt-1 text-xs text-muted-foreground">“{file.review_note}”</p>}
+      {open && (
+        <div className="mt-2 space-y-2">
+          <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional: what do you like, or what should change?" aria-label={`Note for ${file.name}`} />
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button size="sm" variant="brand" onClick={() => pick(true)} disabled={busy}>Send favourite</Button>
           </div>
         </div>
       )}

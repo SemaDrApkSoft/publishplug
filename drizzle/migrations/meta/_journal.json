@@ -57,6 +57,13 @@
       "when": 1795646881679,
       "tag": "0007_add_outlook_team_email",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795668040297,
+      "tag": "0008_design_samples",
+      "breakpoints": true
     }
   ]
 }

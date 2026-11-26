@@ -37,7 +37,8 @@ export type FileKind =
   | "interior"
   | "epub"
   | "audio_final"
-  | "reference";
+  | "reference"
+  | "design_sample";
 
 export const FILE_KIND_LABELS: Record<FileKind, string> = {
   manuscript: "Manuscript",
@@ -49,11 +50,15 @@ export const FILE_KIND_LABELS: Record<FileKind, string> = {
   epub: "Ebook (EPUB)",
   audio_final: "Final audio",
   reference: "Reference",
+  design_sample: "Design sample",
 };
 
 /** What authors upload vs. what the team delivers. */
 export const AUTHOR_KINDS: FileKind[] = ["manuscript", "audio", "reference"];
 export const DELIVERABLE_KINDS: FileKind[] = ["transcript", "cover", "interior", "epub", "audio_final"];
+/** Team-only options the author can pick a favourite from; they never block publishing. */
+export const SAMPLE_KIND: FileKind = "design_sample";
+export const STAFF_UPLOAD_KINDS: FileKind[] = [SAMPLE_KIND, ...DELIVERABLE_KINDS];
 
 export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 
