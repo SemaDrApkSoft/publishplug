@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import type { ProjectFile } from "@/lib/books";
+import { FilePreview } from "@/components/books/file-preview";
+import { isDesignFile, DESIGN_KINDS } from "@/lib/design";
 import {
   AUTHOR_KINDS,
   DELIVERABLE_KINDS,
@@ -27,32 +29,38 @@ export function ProjectFiles({
   userId,
   isStaff,
   onChange,
+  section = "files",
+  readOnly = false,
 }: {
   projectId: string;
   files: ProjectFile[];
   userId: string;
   isStaff: boolean;
   onChange: () => Promise<unknown>;
+  section?: "files" | "design";
+  readOnly?: boolean;
 }) {
-  const kinds = isStaff ? STAFF_UPLOAD_KINDS : AUTHOR_KINDS;
-  const [kind, setKind] = useState<FileKind>(kinds[0]!);
+  const design = section === "design";
+  const kinds: FileKind[] = isStaff ? (design ? [...DESIGN_KINDS] : STAFF_UPLOAD_KINDS.filter((k) => !isDesignFile({ kind: k }))) : AUTHOR_KINDS;
+  const [kind, setKind] = useState<FileKind>(kinds[0] ?? "manuscript");
   const [uploading, setUploading] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   const yours = files.filter((f) => AUTHOR_KINDS.includes(f.kind as FileKind));
-  const deliverables = files.filter((f) => DELIVERABLE_KINDS.includes(f.kind as FileKind));
+  const deliverables = files.filter((f) => DELIVERABLE_KINDS.includes(f.kind as FileKind) && isDesignFile(f) === design);
   const samples = files.filter((f) => f.kind === SAMPLE_KIND);
 
   async function upload(list: FileList | null) {
     if (!list?.length) return;
     setUploading(true);
     try {
+      let version = Math.max(0, ...files.filter((f) => f.kind === kind).map((f) => f.version));
       for (const file of Array.from(list)) {
         if (file.size > MAX_UPLOAD_BYTES) throw new Error(`${file.name} is larger than 200 MB`);
         const path = storagePath(projectId, kind, file.name);
         const up = await supabase.storage.from("project-files").upload(path, file);
         if (up.error) throw up.error;
-        const version = files.filter((f) => f.kind === kind).length + 1;
+        version += 1;
         // samples are options, not versions: number them as Option 1, 2, 3…
         const ins = await supabase.from("project_files").insert({
           project_id: projectId,
@@ -62,9 +70,12 @@ export function ProjectFiles({
           size_bytes: file.size,
           version,
         });
-        if (ins.error) throw ins.error;
+        if (ins.error) {
+          await supabase.storage.from("project-files").remove([path]);
+          throw ins.error;
+        }
       }
-      toast.success("Uploaded");
+      toast.success(design ? "Designs sent to the author" : "Uploaded");
       await onChange();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Upload failed");
@@ -95,9 +106,10 @@ export function ProjectFiles({
   }
 
   const List = ({ items, empty, review }: { items: ProjectFile[]; empty: string; review?: boolean }) => (
-    <ul className="mt-3 space-y-2">
+    <ul className={design ? "mt-3 grid gap-4 md:grid-cols-2" : "mt-3 space-y-2"}>
       {items.map((f) => (
-        <li key={f.id} className="rounded-xl bg-paper px-3 py-2.5 text-sm">
+        <li key={f.id} className="min-w-0 rounded-lg border border-border bg-paper px-3 py-2.5 text-sm">
+         {design && <FilePreview file={f} />}
          <div className="flex items-center justify-between gap-3">
           <span className="flex min-w-0 items-center gap-2">
             <Paperclip className="h-4 w-4 shrink-0 text-brand-deep" />
@@ -114,15 +126,15 @@ export function ProjectFiles({
             <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => download(f)} aria-label={`Download ${f.name}`}>
               <Download />
             </Button>
-            {(f.uploaded_by === userId || isStaff) && (
+            {!readOnly && (f.uploaded_by === userId || isStaff) && (
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => remove(f)} aria-label={`Remove ${f.name}`}>
                 <Trash2 />
               </Button>
             )}
           </span>
          </div>
-          {review && f.kind === SAMPLE_KIND && <SamplePick file={f} canPick={!isStaff} projectId={projectId} onChange={onChange} />}
-          {review && f.kind !== SAMPLE_KIND && <FileReview file={f} canReview={!isStaff} projectId={projectId} onChange={onChange} />}
+          {review && f.kind === SAMPLE_KIND && <SamplePick file={f} canPick={!isStaff && !readOnly} projectId={projectId} onChange={onChange} />}
+          {review && f.kind !== SAMPLE_KIND && <FileReview file={f} canReview={!isStaff && !readOnly} projectId={projectId} onChange={onChange} />}
         </li>
       ))}
       {items.length === 0 && <li className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">{empty}</li>}
@@ -131,7 +143,20 @@ export function ProjectFiles({
 
   return (
     <div className="space-y-8">
-      <div>
+      {design && <PrintSizeHint projectId={projectId} />}
+      {(!design || isStaff) && !readOnly && <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center">
+        <Select value={kind} onValueChange={(v) => setKind(v as FileKind)}>
+          <SelectTrigger className="sm:w-52" aria-label="File type"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {kinds.map((k) => <SelectItem key={k} value={k}>{FILE_KIND_LABELS[k]}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <input ref={input} type="file" multiple accept={design ? ".jpg,.jpeg,.png,.webp,.gif,.avif,.pdf,.epub,.psd,.ai,.zip" : undefined} className="sr-only" onChange={(e) => upload(e.target.files)} aria-label="Choose files to upload" />
+        <Button variant="brand" className="sm:ml-auto" onClick={() => input.current?.click()} disabled={uploading}>
+          {uploading ? <Loader2 className="animate-spin" /> : <FileUp />} {design ? (kind === SAMPLE_KIND ? "Send design samples" : "Send finished design") : "Upload files"}
+        </Button>
+      </div>}
+      {design && <div>
         <p className="eyebrow">Design samples</p>
         <p className="mt-1 text-sm text-muted-foreground">
           {isStaff
@@ -139,28 +164,15 @@ export function ProjectFiles({
             : "Options from our designers. Pick the one you like best and tell us why."}
         </p>
         <List items={samples} review empty={isStaff ? "No samples yet. Choose “Design sample” below and upload your options." : "Design options from our team will appear here."} />
-      </div>
+      </div>}
       <div>
-        <p className="eyebrow">From the team · final files</p>
+        <p className="eyebrow">{design ? "Finished designs" : "From the team · final files"}</p>
         <List items={deliverables} review empty="Drafts, covers and final files from our team will appear here." />
       </div>
-      <div>
+      {!design && <div>
         <p className="eyebrow">{isStaff ? "From the author" : "Your files"}</p>
         <List items={yours} empty={isStaff ? "The author hasn't uploaded anything yet." : "Upload your manuscript, recordings or reference material."} />
-      </div>
-      {isStaff && <PrintSizeHint projectId={projectId} />}
-      <div className="flex flex-col gap-3 rounded-2xl border border-border p-4 sm:flex-row sm:items-center">
-        <Select value={kind} onValueChange={(v) => setKind(v as FileKind)}>
-          <SelectTrigger className="sm:w-52" aria-label="File type"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {kinds.map((k) => <SelectItem key={k} value={k}>{FILE_KIND_LABELS[k]}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <input ref={input} type="file" multiple className="sr-only" onChange={(e) => upload(e.target.files)} aria-label="Choose files to upload" />
-        <Button variant="brand" className="sm:ml-auto" onClick={() => input.current?.click()} disabled={uploading}>
-          {uploading ? <Loader2 className="animate-spin" /> : <FileUp />} {isStaff ? (kind === SAMPLE_KIND ? "Upload samples" : "Upload final file") : "Upload files"}
-        </Button>
-      </div>
+      </div>}
       <p className="text-xs text-muted-foreground">Up to 200 MB per file. Uploading the same type again keeps earlier versions.</p>
     </div>
   );

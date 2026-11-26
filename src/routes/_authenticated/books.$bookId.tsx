@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -36,6 +36,7 @@ import { bookQuery, toNum, type Project, type ProjectFile } from "@/lib/books";
 import { SOURCE_OPTIONS, TRIM_SIZES } from "@/lib/catalog";
 import { PACKAGES, formatMoney, quoteTotals, type PackageCode } from "@/lib/pricing";
 import { stageIndex, stageInfo } from "@/lib/stages";
+import { canOpenDesign } from "@/lib/design";
 
 export const Route = createFileRoute("/_authenticated/books/$bookId")({
   loader: ({ context, params }) => {
@@ -317,6 +318,10 @@ function Workspace({
   onChange: () => Promise<unknown>;
 }) {
   const [tab, setTab] = useState<WorkspaceTab>(ordered ? "start" : "messages");
+  const designAvailable = canOpenDesign(files, isStaff);
+  useEffect(() => {
+    if (project.stage === "design" && designAvailable) setTab("design");
+  }, [project.stage, designAvailable]);
   const { data: manuscript } = useQuery({ ...manuscriptQuery(project.id), enabled: ordered });
   const { data: brief } = useQuery({ ...briefQuery(project.id), enabled: ordered });
   const locked = !isStaff && (project.stage === "publishing" || project.stage === "launched");
@@ -343,6 +348,7 @@ function Workspace({
           {ordered && <TabsTrigger value="manuscript">Manuscript</TabsTrigger>}
           {ordered && !isIdea && <TabsTrigger value="brief">Brief</TabsTrigger>}
           {ordered && <TabsTrigger value="files">Files</TabsTrigger>}
+          {ordered && <TabsTrigger value="design" disabled={!designAvailable}>Design{!designAvailable && <Lock className="ml-1 h-3 w-3" />}</TabsTrigger>}
           {ordered && <TabsTrigger value="print">Print prep</TabsTrigger>}
           <TabsTrigger value="messages">Messages</TabsTrigger>
         </TabsList>
@@ -370,7 +376,13 @@ function Workspace({
               </Suspense>
             </TabsContent>
             <TabsContent value="files" className="mt-6">
-              <ProjectFiles projectId={project.id} files={files} userId={userId} isStaff={isStaff} onChange={onChange} />
+              <ProjectFiles projectId={project.id} files={files} userId={userId} isStaff={isStaff} readOnly={locked} onChange={onChange} />
+            </TabsContent>
+            <TabsContent value="design" className="mt-6">
+              {designAvailable && <>
+                <h3 className="mb-5 text-xl font-medium">Book design</h3>
+                <ProjectFiles section="design" projectId={project.id} files={files} userId={userId} isStaff={isStaff} readOnly={locked} onChange={onChange} />
+              </>}
             </TabsContent>
             <TabsContent value="print" className="mt-6">
               <PrintPrep projectId={project.id} readOnly={locked} />

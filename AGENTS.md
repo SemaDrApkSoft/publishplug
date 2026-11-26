@@ -43,3 +43,4 @@ use the editor.
 <!-- AGENT-MEMORY:END -->
 
 - Print specs (trim, paper, binding, pages, checklist) live in `print_specs`, one row per book; cover maths only in `src/lib/print.ts` (tested).
+- Design samples, covers, interiors and EPUBs live in the dedicated Design tab using existing project files and RLS; signed-URL previews share the same files for team and author, and availability rules live in `src/lib/design.ts` so navigation follows sent designs without changing project stages.

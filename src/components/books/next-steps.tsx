@@ -6,8 +6,9 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Project, ProjectFile } from "@/lib/books";
 import type { SourceType } from "@/lib/pricing";
 import { allDeliverablesApproved, canStart, startSteps } from "@/lib/writing";
+import { canOpenDesign } from "@/lib/design";
 
-export type WorkspaceTab = "start" | "brief" | "manuscript" | "files" | "print" | "messages";
+export type WorkspaceTab = "start" | "brief" | "manuscript" | "files" | "design" | "print" | "messages";
 
 /** The author's to-do panel after paying: what to hand over, then what happens next. */
 export function NextSteps({
@@ -96,13 +97,13 @@ export function NextSteps({
     return (
       <div>
         <h3 className="text-xl font-medium">Review your files</h3>
-        <p className="mt-1 text-sm text-muted-foreground">Open each file from the team in the Files tab and approve it, or ask for changes.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Review covers and layouts in Design, and other deliveries in Files.</p>
         <div className="mt-6 flex flex-col gap-3 rounded-2xl bg-paper p-5 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">
             {approved ? "Everything is approved. Send your book to publishing." : "Approve every file from the team to continue."}
           </p>
           <div className="flex gap-2">
-            {!approved && <Button variant="outline" onClick={() => onGo("files")}>Open files <ArrowRight /></Button>}
+            {!approved && <Button variant="outline" onClick={() => onGo(canOpenDesign(files, false) ? "design" : "files")}>Review deliveries <ArrowRight /></Button>}
             <Button
               variant="brand"
               disabled={!approved || busy}
@@ -118,7 +119,7 @@ export function NextSteps({
 
   const NEXT: Record<string, { title: string; body: string }> = {
     content: { title: "Writing and editing are under way", body: "Keep working in the Manuscript tab — the team sees your changes and will message you with questions and drafts." },
-    design: { title: "Your book is being designed", body: "Cover, interior and ebook files will appear in the Files tab for you to review." },
+    design: { title: "Your book is being designed", body: canOpenDesign(files, isStaff) ? "Your design options are ready for review." : "Your design options are being prepared by the team." },
     review: { title: "The author is reviewing the files", body: "Once every file from the team is approved, the author can send the book to publishing." },
     publishing: { title: "Publishing is under way", body: "ISBNs, final files and store listings are being set up. We'll message you when it goes live." },
     launched: { title: "Your book is live!", body: "Congratulations. Keep the launch going — message the team for marketing support." },
@@ -129,6 +130,7 @@ export function NextSteps({
     <div className="rounded-2xl bg-paper p-5">
       <h3 className="text-xl font-medium">{n.title}</h3>
       <p className="mt-1 text-sm text-muted-foreground">{n.body}</p>
+      {canOpenDesign(files, isStaff) && (project.stage === "content" || project.stage === "design") && <Button className="mt-4" variant="brand" onClick={() => onGo("design")}>Next: Design <ArrowRight /></Button>}
     </div>
   );
 }

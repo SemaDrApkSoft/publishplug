@@ -20,6 +20,7 @@
 - [ ] Mock transcripts for audio/interview books
 
 ## Phase 3
+- [ ] Dedicated Design section: shared previews, samples, final designs and author feedback
 - [x] Spine/cover-size calculator, print-ready checklist (Print prep tab)
 - [ ] Publish checklist: ISBN requests with barcode, distribution rows
 - [ ] Launch hub: dated tasks, book website preview, marketing requests
