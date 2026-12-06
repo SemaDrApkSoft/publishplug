@@ -16,21 +16,22 @@ export type Database = {
     Tables: {
       book_briefs: {
         Row: {
-          answers: Json
+          answers: NonNullable<Json>
           project_id: string
           submitted_at: string | null
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
-          answers?: Json
+          answers?: NonNullable<Json>
           project_id: string
           submitted_at?: string | null
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
-          answers?: Json
+          answers?: NonNullable<Json>
           project_id?: string
           submitted_at?: string | null
           updated_at?: string
@@ -48,21 +49,22 @@ export type Database = {
       }
       manuscripts: {
         Row: {
-          content: Json
+          content: NonNullable<Json>
           project_id: string
           updated_at: string
           updated_by: string | null
           word_count: number
         }
+        ComputedFields: never
         Insert: {
-          content?: Json
+          content?: NonNullable<Json>
           project_id: string
           updated_at?: string
           updated_by?: string | null
           word_count?: number
         }
         Update: {
-          content?: Json
+          content?: NonNullable<Json>
           project_id?: string
           updated_at?: string
           updated_by?: string | null
@@ -86,6 +88,7 @@ export type Database = {
           project_id: string
           sender_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -124,6 +127,7 @@ export type Database = {
           tier: string | null
           unit_price: number | null
         }
+        ComputedFields: never
         Insert: {
           assignee_id?: string | null
           created_at?: string
@@ -181,6 +185,7 @@ export type Database = {
           status: string
           test_mode: boolean
         }
+        ComputedFields: never
         Insert: {
           amount: number
           card_brand: string
@@ -220,7 +225,7 @@ export type Database = {
       print_specs: {
         Row: {
           binding: string
-          checks: Json
+          checks: NonNullable<Json>
           page_count: number
           paper: string
           project_id: string
@@ -228,9 +233,10 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           binding?: string
-          checks?: Json
+          checks?: NonNullable<Json>
           page_count?: number
           paper?: string
           project_id: string
@@ -240,7 +246,7 @@ export type Database = {
         }
         Update: {
           binding?: string
-          checks?: Json
+          checks?: NonNullable<Json>
           page_count?: number
           paper?: string
           project_id?: string
@@ -264,6 +270,7 @@ export type Database = {
           full_name: string | null
           id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           full_name?: string | null
@@ -291,6 +298,7 @@ export type Database = {
           uploaded_by: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -355,6 +363,7 @@ export type Database = {
           updated_at: string
           word_count: number
         }
+        ComputedFields: never
         Insert: {
           ai_assisted?: boolean
           audio_hours?: number
@@ -420,6 +429,7 @@ export type Database = {
           pricing_type: Database["public"]["Enums"]["pricing_type"]
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           base_price?: number | null
@@ -452,6 +462,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]

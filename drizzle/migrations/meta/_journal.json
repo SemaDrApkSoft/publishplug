@@ -64,6 +64,13 @@
       "when": 1795668040297,
       "tag": "0008_design_samples",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796585827118,
+      "tag": "0009_allow_design_sample_files",
+      "breakpoints": true
     }
   ]
 }
