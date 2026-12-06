@@ -44,3 +44,4 @@ use the editor.
 
 - Print specs (trim, paper, binding, pages, checklist) live in `print_specs`, one row per book; cover maths only in `src/lib/print.ts` (tested).
 - Design samples, covers, interiors and EPUBs live in the dedicated Design tab using existing project files and RLS; signed-URL previews share the same files for team and author, and availability rules live in `src/lib/design.ts` so navigation follows sent designs without changing project stages.
+- Launch dates and website links live on projects; shared tasks and marketing requests live in launch_items with owner/staff RLS, so launch planning never changes book stages or places service orders. URL and overdue rules live in the tested src/lib/launch.ts.

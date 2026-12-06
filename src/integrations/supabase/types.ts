@@ -47,6 +47,51 @@ export type Database = {
           },
         ]
       }
+      launch_items: {
+        Row: {
+          assigned_to: string
+          created_at: string
+          details: string
+          due_date: string | null
+          id: string
+          kind: string
+          project_id: string
+          status: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_to?: string
+          created_at?: string
+          details?: string
+          due_date?: string | null
+          id?: string
+          kind: string
+          project_id: string
+          status?: string
+          title: string
+        }
+        Update: {
+          assigned_to?: string
+          created_at?: string
+          details?: string
+          due_date?: string | null
+          id?: string
+          kind?: string
+          project_id?: string
+          status?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "launch_items_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       manuscripts: {
         Row: {
           content: NonNullable<Json>
@@ -361,6 +406,7 @@ export type Database = {
           title: string
           trim_size: string
           updated_at: string
+          website_preview_url: string | null
           word_count: number
         }
         ComputedFields: never
@@ -387,6 +433,7 @@ export type Database = {
           title: string
           trim_size?: string
           updated_at?: string
+          website_preview_url?: string | null
           word_count?: number
         }
         Update: {
@@ -412,6 +459,7 @@ export type Database = {
           title?: string
           trim_size?: string
           updated_at?: string
+          website_preview_url?: string | null
           word_count?: number
         }
         Relationships: []

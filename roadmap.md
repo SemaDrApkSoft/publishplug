@@ -23,7 +23,7 @@
 - [x] Dedicated Design section: shared previews, samples, final designs and author feedback
 - [x] Spine/cover-size calculator, print-ready checklist (Print prep tab)
 - [ ] Publish checklist: ISBN requests with barcode, distribution rows
-- [ ] Launch hub: dated tasks, book website preview, marketing requests
+- [ ] Launch hub: shared launch date, assigned dated tasks, website preview links, marketing requests (in progress)
 
 ## Phase 4
 - [ ] Demo data (3 authors, 2 staff, 1 admin, 3 books), role checks, mobile & accessibility pass
