@@ -8,7 +8,7 @@ import type { SourceType } from "@/lib/pricing";
 import { allDeliverablesApproved, canStart, startSteps } from "@/lib/writing";
 import { canOpenDesign } from "@/lib/design";
 
-export type WorkspaceTab = "start" | "brief" | "manuscript" | "files" | "design" | "print" | "launch" | "messages";
+export type WorkspaceTab = "start" | "brief" | "manuscript" | "files" | "design" | "print" | "publishing" | "launch" | "messages";
 
 /** The author's to-do panel after paying: what to hand over, then what happens next. */
 export function NextSteps({
@@ -130,6 +130,7 @@ export function NextSteps({
     <div className="rounded-2xl bg-paper p-5">
       <h3 className="text-xl font-medium">{n.title}</h3>
       <p className="mt-1 text-sm text-muted-foreground">{n.body}</p>
+      {(project.stage === "publishing" || project.stage === "launched") && <Button className="mt-4" variant="outline" onClick={() => onGo("publishing")}>View publishing progress <ArrowRight /></Button>}
       {canOpenDesign(files, isStaff) && (project.stage === "content" || project.stage === "design") && <Button className="mt-4" variant="brand" onClick={() => onGo("design")}>Next: Design <ArrowRight /></Button>}
     </div>
   );

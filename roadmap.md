@@ -22,7 +22,7 @@
 ## Phase 3
 - [x] Dedicated Design section: shared previews, samples, final designs and author feedback
 - [x] Spine/cover-size calculator, print-ready checklist (Print prep tab)
-- [ ] Publish checklist: ISBN requests with barcode, distribution rows
+- [ ] Publishing section: ISBN requests, barcode uploads/previews, store submission tracking, shared checklist (in progress)
 - [x] Launch hub: shared launch date, assigned dated tasks, website preview links, marketing requests
 
 ## Phase 4

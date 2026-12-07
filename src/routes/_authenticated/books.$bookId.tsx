@@ -31,6 +31,8 @@ import { briefQuery, manuscriptQuery } from "@/lib/workspace";
 import { PrintPrep } from "@/components/books/print-prep";
 import { LaunchHub } from "@/components/books/launch-hub";
 import { launchItemsQuery } from "@/lib/launch-data";
+import { PublishingHub } from "@/components/books/publishing-hub";
+import { publishingQuery } from "@/lib/publishing-data";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsStaff } from "@/lib/roles";
 import { supabase } from "@/integrations/supabase/client";
@@ -45,6 +47,7 @@ export const Route = createFileRoute("/_authenticated/books/$bookId")({
     void context.queryClient.prefetchQuery(manuscriptQuery(params.bookId));
     void context.queryClient.prefetchQuery(briefQuery(params.bookId));
     void context.queryClient.prefetchQuery(launchItemsQuery(params.bookId));
+    void context.queryClient.prefetchQuery(publishingQuery(params.bookId));
     return context.queryClient.ensureQueryData(bookQuery(params.bookId));
   },
   head: () => ({
@@ -353,6 +356,7 @@ function Workspace({
           {ordered && <TabsTrigger value="files">Files</TabsTrigger>}
           {ordered && <TabsTrigger value="design" disabled={!designAvailable}>Design{!designAvailable && <Lock className="ml-1 h-3 w-3" />}</TabsTrigger>}
           {ordered && <TabsTrigger value="print">Print prep</TabsTrigger>}
+          {ordered && <TabsTrigger value="publishing">Publishing</TabsTrigger>}
           {ordered && <TabsTrigger value="launch">Launch</TabsTrigger>}
           <TabsTrigger value="messages">Messages</TabsTrigger>
         </TabsList>
@@ -393,6 +397,9 @@ function Workspace({
             </TabsContent>
             <TabsContent value="launch" className="mt-6">
               <Suspense fallback={loading}><LaunchHub project={project} onChange={onChange} /></Suspense>
+            </TabsContent>
+            <TabsContent value="publishing" className="mt-6">
+              <Suspense fallback={loading}><PublishingHub project={project} files={files} isStaff={isStaff} onChange={onChange} /></Suspense>
             </TabsContent>
           </>
         )}

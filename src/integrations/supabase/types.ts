@@ -47,6 +47,55 @@ export type Database = {
           },
         ]
       }
+      isbn_requests: {
+        Row: {
+          barcode_file_id: string | null
+          created_at: string
+          format: string
+          id: string
+          isbn: string | null
+          notes: string
+          project_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          barcode_file_id?: string | null
+          created_at?: string
+          format: string
+          id?: string
+          isbn?: string | null
+          notes?: string
+          project_id: string
+          status?: string
+        }
+        Update: {
+          barcode_file_id?: string | null
+          created_at?: string
+          format?: string
+          id?: string
+          isbn?: string | null
+          notes?: string
+          project_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "isbn_requests_barcode_file_id_fkey"
+            columns: ["barcode_file_id"]
+            isOneToOne: false
+            referencedRelation: "project_files"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "isbn_requests_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       launch_items: {
         Row: {
           assigned_to: string
@@ -399,6 +448,7 @@ export type Database = {
           package_tier: string
           page_count_est: number | null
           paper: string
+          publishing_checks: NonNullable<Json>
           rights_confirmed: boolean
           source_type: Database["public"]["Enums"]["source_type"]
           stage: Database["public"]["Enums"]["project_stage"]
@@ -426,6 +476,7 @@ export type Database = {
           package_tier?: string
           page_count_est?: number | null
           paper?: string
+          publishing_checks?: NonNullable<Json>
           rights_confirmed?: boolean
           source_type?: Database["public"]["Enums"]["source_type"]
           stage?: Database["public"]["Enums"]["project_stage"]
@@ -452,6 +503,7 @@ export type Database = {
           package_tier?: string
           page_count_est?: number | null
           paper?: string
+          publishing_checks?: NonNullable<Json>
           rights_confirmed?: boolean
           source_type?: Database["public"]["Enums"]["source_type"]
           stage?: Database["public"]["Enums"]["project_stage"]
@@ -503,6 +555,51 @@ export type Database = {
           sort_order?: number
         }
         Relationships: []
+      }
+      store_submissions: {
+        Row: {
+          created_at: string
+          format: string
+          id: string
+          listing_url: string | null
+          notes: string
+          project_id: string
+          status: string
+          store: string
+          submitted_on: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          format: string
+          id?: string
+          listing_url?: string | null
+          notes?: string
+          project_id: string
+          status?: string
+          store: string
+          submitted_on?: string | null
+        }
+        Update: {
+          created_at?: string
+          format?: string
+          id?: string
+          listing_url?: string | null
+          notes?: string
+          project_id?: string
+          status?: string
+          store?: string
+          submitted_on?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "store_submissions_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
