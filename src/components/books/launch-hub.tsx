@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Project } from "@/lib/books";
 import { launchItemsQuery, type LaunchItem } from "@/lib/launch-data";
-import { dateLabel, isOverdue, LAUNCH_STATUSES, websitePreviewUrl, type LaunchStatus } from "@/lib/launch";
+import { dateLabel, isOverdue, LAUNCH_STATUSES, websitePreviewUrl } from "@/lib/launch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
