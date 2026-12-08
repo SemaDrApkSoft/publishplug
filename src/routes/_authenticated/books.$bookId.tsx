@@ -121,6 +121,17 @@ function BookPage() {
     },
   ].filter(Boolean) as { ok: boolean; label: string }[];
   const canOrder = project.stage === "quoted" && orders.length > 0 && gates.every((g) => g.ok);
+  const workspace = project.stage !== "draft" && (
+    <Workspace
+      key={ordered ? "ordered" : "quoted"}
+      project={project}
+      files={files}
+      ordered={ordered}
+      isStaff={isStaff}
+      userId={user.id}
+      onChange={refresh}
+    />
+  );
 
   async function updateProject(patch: Partial<Project>, key: string, success?: string) {
     setBusy(key);

@@ -201,6 +201,9 @@ function Wizard({ id, initial }: { id?: string; initial: BookDraft }) {
             </li>
           ))}
         </ol>
+        <p className="mt-3 text-sm font-semibold text-muted-foreground sm:hidden">
+          Step {step + 1} of {STEPS.length} · <span className="text-foreground">{STEPS[step]}</span>
+        </p>
 
         <div className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-soft md:p-10">
           {step === 0 && (

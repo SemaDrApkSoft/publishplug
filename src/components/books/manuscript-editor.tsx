@@ -61,17 +61,19 @@ export function ManuscriptEditor({
     setState("saving");
     const content = ed.getJSON();
     const word_count = countWords(ed.getText());
-    const { error } = await supabase.from("manuscripts").upsert({ project_id: projectId, content, word_count });
+    const { data, error } = await supabase
+      .from("manuscripts")
+      .upsert({ project_id: projectId, content, word_count })
+      .select()
+      .single();
     if (error) {
       setState("error");
       toast.error(`Couldn't save: ${error.message}`);
       return;
     }
     setState("saved");
-    setSavedAt(new Date());
-    queryClient.setQueryData(manuscriptQuery(projectId).queryKey, (old) =>
-      old ? { ...old, content, word_count } : old,
-    );
+    setSavedAt(new Date(data.updated_at));
+    queryClient.setQueryData(manuscriptQuery(projectId).queryKey, data);
   }, [projectId, queryClient]);
 
   const initial = row?.content && Object.keys(row.content as object).length ? (row.content as JSONContent) : "";
