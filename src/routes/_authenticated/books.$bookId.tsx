@@ -192,6 +192,8 @@ function BookPage() {
         </p>
       </section>
 
+      {ordered && workspace}
+
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
         {/* Quote */}
         <section className="rounded-3xl border border-border bg-card p-6 shadow-soft md:p-8">
@@ -295,17 +297,7 @@ function BookPage() {
         </div>
       </div>
 
-      {project.stage !== "draft" && (
-        <Workspace
-          key={ordered ? "ordered" : "quoted"}
-          project={project}
-          files={files}
-          ordered={ordered}
-          isStaff={isStaff}
-          userId={user.id}
-          onChange={refresh}
-        />
-      )}
+      {!ordered && workspace}
 
       <CheckoutDialog
         open={payOpen}
