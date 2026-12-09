@@ -85,6 +85,13 @@
       "when": 1796679604336,
       "tag": "0011_publishing_workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796785981493,
+      "tag": "0012_transcript_workspace",
+      "breakpoints": true
     }
   ]
 }

@@ -601,6 +601,76 @@ export type Database = {
           },
         ]
       }
+      transcripts: {
+        Row: {
+          added_at: string | null
+          approved_at: string | null
+          content: string
+          created_at: string
+          created_by: string | null
+          id: string
+          project_id: string
+          review_note: string
+          reviewed_at: string | null
+          source_file_id: string | null
+          status: string
+          title: string
+          updated_at: string
+          updated_by: string | null
+          word_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          added_at?: string | null
+          approved_at?: string | null
+          content?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          project_id: string
+          review_note?: string
+          reviewed_at?: string | null
+          source_file_id?: string | null
+          status?: string
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+          word_count?: number
+        }
+        Update: {
+          added_at?: string | null
+          approved_at?: string | null
+          content?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          project_id?: string
+          review_note?: string
+          reviewed_at?: string | null
+          source_file_id?: string | null
+          status?: string
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+          word_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "transcripts_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transcripts_source_file_id_fkey"
+            columns: ["source_file_id"]
+            isOneToOne: false
+            referencedRelation: "project_files"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           id: string
@@ -625,6 +695,22 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_transcript_to_manuscript: {
+        Args: { _transcript_id: string }
+        Returns: {
+          content: NonNullable<Json>
+          project_id: string
+          updated_at: string
+          updated_by: string | null
+          word_count: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "manuscripts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       can_access_project_path: { Args: { _path: string }; Returns: boolean }
       can_edit_project: { Args: { _project_id: string }; Returns: boolean }
       has_role: {
