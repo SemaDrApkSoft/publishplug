@@ -17,7 +17,7 @@
 - [x] After-payment next steps: hand-over checklist + "Start my book"
 - [x] Book brief (ghostwriting intake), manuscript editor with autosave, Word import/export
 - [x] Author approval of team files (approve / request changes → Approve & publish)
-- [ ] Mock transcripts for audio/interview books
+- [x] Transcripts workspace for audio/interview books (team drafts, author approval, add to manuscript)
 
 ## Phase 3
 - [x] Dedicated Design section: shared previews, samples, final designs and author feedback

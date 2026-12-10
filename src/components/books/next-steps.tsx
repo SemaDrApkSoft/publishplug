@@ -8,7 +8,7 @@ import type { SourceType } from "@/lib/pricing";
 import { allDeliverablesApproved, canStart, startSteps } from "@/lib/writing";
 import { canOpenDesign } from "@/lib/design";
 
-export type WorkspaceTab = "start" | "brief" | "manuscript" | "files" | "design" | "print" | "publishing" | "launch" | "messages";
+export type WorkspaceTab = "start" | "brief" | "transcripts" | "manuscript" | "files" | "design" | "print" | "publishing" | "launch" | "messages";
 
 /** The author's to-do panel after paying: what to hand over, then what happens next. */
 export function NextSteps({

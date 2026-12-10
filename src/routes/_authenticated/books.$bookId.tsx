@@ -33,6 +33,8 @@ import { LaunchHub } from "@/components/books/launch-hub";
 import { launchItemsQuery } from "@/lib/launch-data";
 import { PublishingHub } from "@/components/books/publishing-hub";
 import { publishingQuery } from "@/lib/publishing-data";
+import { TranscriptWorkspace } from "@/components/books/transcript-workspace";
+import { isTranscriptSource } from "@/lib/transcripts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsStaff } from "@/lib/roles";
 import { supabase } from "@/integrations/supabase/client";
@@ -335,6 +337,7 @@ function Workspace({
   const { data: brief } = useQuery({ ...briefQuery(project.id), enabled: ordered });
   const locked = !isStaff && (project.stage === "publishing" || project.stage === "launched");
   const isIdea = project.source_type === "idea";
+  const hasTranscripts = isTranscriptSource(project.source_type);
   const loading = <div className="h-64 animate-pulse rounded-2xl bg-muted" />;
 
   function go(t: WorkspaceTab) {
@@ -354,6 +357,7 @@ function Workspace({
         <TabsList className="h-auto flex-wrap justify-start">
           {ordered && <TabsTrigger value="start">Next steps</TabsTrigger>}
           {ordered && isIdea && <TabsTrigger value="brief">Brief</TabsTrigger>}
+          {ordered && hasTranscripts && <TabsTrigger value="transcripts">Transcripts</TabsTrigger>}
           {ordered && <TabsTrigger value="manuscript">Manuscript</TabsTrigger>}
           {ordered && !isIdea && <TabsTrigger value="brief">Brief</TabsTrigger>}
           {ordered && <TabsTrigger value="files">Files</TabsTrigger>}
@@ -381,9 +385,16 @@ function Workspace({
                 <BookBrief projectId={project.id} isIdea={isIdea} onSent={() => setTab("start")} />
               </Suspense>
             </TabsContent>
+            {hasTranscripts && (
+              <TabsContent value="transcripts" className="mt-6">
+                <Suspense fallback={loading}>
+                  <TranscriptWorkspace project={project} files={files} isStaff={isStaff} readOnly={locked} onOpenManuscript={() => go("manuscript")} />
+                </Suspense>
+              </TabsContent>
+            )}
             <TabsContent value="manuscript" className="mt-6">
               <Suspense fallback={loading}>
-                <ManuscriptEditor projectId={project.id} title={project.title} author={project.author_name ?? ""} readOnly={locked} />
+                <ManuscriptEditor key={manuscript?.updated_at ?? "new"} projectId={project.id} title={project.title} author={project.author_name ?? ""} readOnly={locked} />
               </Suspense>
             </TabsContent>
             <TabsContent value="files" className="mt-6">

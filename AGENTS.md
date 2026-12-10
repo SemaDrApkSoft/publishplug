@@ -46,3 +46,5 @@ use the editor.
 - Design samples, covers, interiors and EPUBs live in the dedicated Design tab using existing project files and RLS; signed-URL previews share the same files for team and author, and availability rules live in `src/lib/design.ts` so navigation follows sent designs without changing project stages.
 - Launch dates and website links live on projects; shared tasks and marketing requests live in launch_items with owner/staff RLS, so launch planning never changes book stages or places service orders. URL and overdue rules live in the tested src/lib/launch.ts.
 - Publishing uses isbn_requests (author request, staff updates), store_submissions (staff writes, owner reads), and projects.publishing_checks (shared); barcode references use existing private project_files and signed previews, so publishing records neither charge orders nor bypass stage approval.
+
+- Audio/interview transcripts live in `transcripts`; a DB trigger lets only staff edit and approve (authors read approved/added only), and only the `add_transcript_to_manuscript` function appends approved text (once) to the manuscript. UI rules mirror it in tested `src/lib/transcripts.ts`.

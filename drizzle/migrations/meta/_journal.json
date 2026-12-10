@@ -92,6 +92,13 @@
       "when": 1796785981493,
       "tag": "0012_transcript_workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796886501688,
+      "tag": "0013_transcripts_team_approval",
+      "breakpoints": true
     }
   ]
 }

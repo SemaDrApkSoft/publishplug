@@ -8,9 +8,7 @@ import {
   FileText,
   FileUp,
   Loader2,
-  MessageSquareWarning,
-  Plus,
-  Send,
+    Plus,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -26,9 +24,9 @@ import { transcriptsQuery, type Transcript } from "@/lib/transcript-data";
 import {
   TRANSCRIPT_STATUS_LABELS,
   canAddTranscript,
+  canApproveTranscript,
   canEditTranscript,
-  canReviewTranscript,
-  canSendTranscript,
+  visibleToAuthor,
   type TranscriptStatus,
 } from "@/lib/transcripts";
 import { cn } from "@/lib/utils";
@@ -46,7 +44,8 @@ export function TranscriptWorkspace({
   readOnly: boolean;
   onOpenManuscript: () => void;
 }) {
-  const { data: transcripts } = useSuspenseQuery(transcriptsQuery(project.id));
+  const { data: all } = useSuspenseQuery(transcriptsQuery(project.id));
+  const transcripts = isStaff ? all : all.filter((t) => visibleToAuthor(t.status));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const recordings = files.filter((file) => file.kind === "audio");
@@ -65,8 +64,8 @@ export function TranscriptWorkspace({
           <h3 className="text-xl font-medium">{interview ? "Interview transcripts" : "Audio transcripts"}</h3>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             {isStaff
-              ? "Paste or type each transcript, check it against the recording, then send it to the author. Approved text can be added to the manuscript."
-              : "Review the team's transcript, approve it, or explain what needs to change. Only approved text is added to your manuscript."}
+              ? "Paste or type each transcript, check it against the recording, approve it, then add the approved text to the manuscript."
+              : "Transcripts the team has checked and approved. Approved text is added to your manuscript by the team."}
           </p>
         </div>
         {isStaff && !readOnly && (
@@ -95,7 +94,7 @@ export function TranscriptWorkspace({
                   <FileText className="h-4 w-4 shrink-0 text-brand-deep" />
                 </span>
                 <span className="mt-2 block text-xs text-muted-foreground">
-                  {transcript.word_count.toLocaleString()} words · {TRANSCRIPT_STATUS_LABELS[transcript.status as TranscriptStatus]}
+                  {transcript.word_count.toLocaleString()} words · {TRANSCRIPT_STATUS_LABELS[transcript.status]}
                 </span>
               </button>
             ))}
@@ -169,12 +168,9 @@ function TranscriptDetail({
   const [title, setTitle] = useState(transcript?.title ?? `Transcript ${nextNumber}`);
   const [content, setContent] = useState(transcript?.content ?? "");
   const [sourceFileId, setSourceFileId] = useState(transcript?.source_file_id ?? recordings[0]?.id ?? null);
-  const [note, setNote] = useState(transcript?.review_note ?? "");
-  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const status = (transcript?.status ?? "draft") as TranscriptStatus;
   const editable = !readOnly && (transcript === null || canEditTranscript(status, isStaff));
-  const canReview = !readOnly && transcript !== null && canReviewTranscript(status, isStaff);
   const recording = recordings.find((file) => file.id === sourceFileId) ?? null;
 
   async function refresh() {
@@ -188,13 +184,13 @@ function TranscriptDetail({
     await supabase.from("messages").insert({ project_id: projectId, body });
   }
 
-  async function save(nextStatus: "draft" | "in_review") {
+  async function save(nextStatus: "draft" | "approved") {
     if (!title.trim()) {
       toast.error("Give this transcript a title");
       return;
     }
-    if (nextStatus === "in_review" && !content.trim()) {
-      toast.error("Add transcript text before sending it for review");
+    if (nextStatus === "approved" && !content.trim()) {
+      toast.error("Add transcript text before approving it");
       return;
     }
     setBusy(nextStatus);
@@ -207,8 +203,8 @@ function TranscriptDetail({
     const result = transcript
       ? await supabase.from("transcripts").update(values).eq("id", transcript.id).select().single()
       : await supabase.from("transcripts").insert({ ...values, project_id: projectId }).select().single();
-    if (!result.error && nextStatus === "in_review") {
-      await notify(`Transcript “${title.trim()}” is ready for author review.`);
+    if (!result.error && nextStatus === "approved" && status !== "approved") {
+      await notify(`Transcript “${title.trim()}” has been approved by the team.`);
     }
     setBusy(null);
     if (result.error) {
@@ -221,36 +217,7 @@ function TranscriptDetail({
     });
     if (!transcript) onCreated(result.data.id);
     await refresh();
-    toast.success(nextStatus === "in_review" ? "Sent to the author for review" : "Transcript saved");
-  }
-
-  async function review(nextStatus: "approved" | "changes_requested") {
-    if (!transcript) return;
-    if (nextStatus === "changes_requested" && !note.trim()) {
-      toast.error("Tell the team what to change");
-      return;
-    }
-    setBusy(nextStatus);
-    const { error } = await supabase
-      .from("transcripts")
-      .update({
-        status: nextStatus,
-        review_note: nextStatus === "changes_requested" ? note.trim() : "",
-      })
-      .eq("id", transcript.id);
-    if (!error) {
-      await notify(nextStatus === "approved"
-        ? `I approved transcript “${transcript.title}”. It can now be added to the manuscript.`
-        : `Changes requested on transcript “${transcript.title}”: ${note.trim()}`);
-    }
-    setBusy(null);
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-    setAsking(false);
-    await refresh();
-    toast.success(nextStatus === "approved" ? "Transcript approved" : "Change request sent to the team");
+    toast.success(nextStatus === "approved" ? "Transcript approved" : "Transcript saved");
   }
 
   async function addToManuscript() {
@@ -351,51 +318,23 @@ function TranscriptDetail({
         className="mt-2 min-h-96 resize-y leading-relaxed read-only:bg-paper"
       />
 
-      {transcript?.review_note && status !== "approved" && status !== "added" && (
-        <div className="mt-4 rounded-2xl bg-sun/20 p-4 text-sm">
-          <p className="flex items-center gap-2 font-semibold"><MessageSquareWarning className="h-4 w-4 text-flame" /> {status === "changes_requested" ? "Author's change request" : "Previous change request"}</p>
-          <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{transcript.review_note}</p>
-        </div>
-      )}
-
       {editable && (
         <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-border pt-5">
           {!transcript && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
-          {transcript && (status === "draft" || status === "changes_requested") && (
+          {transcript && status === "draft" && (
             <Button variant="ghost" onClick={remove} disabled={busy !== null}><Trash2 /> Delete</Button>
           )}
           <Button variant="outline" onClick={() => save("draft")} disabled={busy !== null}>
             {busy === "draft" ? <Loader2 className="animate-spin" /> : <Check />} {transcript ? "Save changes" : "Save draft"}
           </Button>
-          <Button variant="brand" onClick={() => save("in_review")} disabled={busy !== null || !canSendTranscript(status, content, isStaff)}>
-            {busy === "in_review" ? <Loader2 className="animate-spin" /> : <Send />} {status === "changes_requested" ? "Send revised transcript" : status === "in_review" ? "Update & resend" : "Send for author review"}
-          </Button>
-        </div>
-      )}
-
-      {canReview && transcript && (
-        <div className="mt-5 border-t border-border pt-5">
-          {!asking ? (
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-              <p className="text-sm text-muted-foreground">Approve only when this text is ready to become part of your book.</p>
-              <div className="flex shrink-0 gap-2">
-                <Button variant="outline" onClick={() => setAsking(true)} disabled={busy !== null}>Request changes</Button>
-                <Button variant="brand" onClick={() => review("approved")} disabled={busy !== null}>
-                  {busy === "approved" ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} Approve transcript
-                </Button>
-              </div>
-            </div>
+          {status === "approved" ? (
+            <Button variant="brand" onClick={() => save("approved")} disabled={busy !== null || !content.trim()}>
+              {busy === "approved" ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} Save approved text
+            </Button>
           ) : (
-            <div className="grid gap-3">
-              <Label htmlFor="transcript-review-note">What should the team change?</Label>
-              <Textarea id="transcript-review-note" rows={4} value={note} onChange={(event) => setNote(event.target.value)} maxLength={5000} placeholder="Point out missing sections, incorrect names, or wording that needs another listen…" />
-              <div className="flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => setAsking(false)}>Cancel</Button>
-                <Button variant="brand" onClick={() => review("changes_requested")} disabled={busy !== null || !note.trim()}>
-                  {busy === "changes_requested" ? <Loader2 className="animate-spin" /> : <Send />} Send change request
-                </Button>
-              </div>
-            </div>
+            <Button variant="brand" onClick={() => save("approved")} disabled={busy !== null || !canApproveTranscript("draft", content, isStaff)}>
+              {busy === "approved" ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} Approve transcript
+            </Button>
           )}
         </div>
       )}
@@ -403,11 +342,11 @@ function TranscriptDetail({
       {transcript && (status === "approved" || status === "added") && (
         <div className="mt-5 flex flex-col justify-between gap-3 rounded-2xl bg-paper p-4 sm:flex-row sm:items-center">
           <p className="text-sm">
-            <span className="flex items-center gap-2 font-semibold text-success"><CheckCircle2 className="h-4 w-4" /> {status === "added" ? "Added to the manuscript" : "Approved by the author"}</span>
+            <span className="flex items-center gap-2 font-semibold text-success"><CheckCircle2 className="h-4 w-4" /> {status === "added" ? "Added to the manuscript" : "Approved by the team"}</span>
             <span className="mt-1 block text-muted-foreground">
               {status === "added"
                 ? `Added ${transcript.added_at ? new Date(transcript.added_at).toLocaleDateString(undefined, { dateStyle: "medium" }) : "successfully"}. This transcript is now locked.`
-                : isStaff ? "Add this exact approved text to the end of the manuscript." : "The team can now add this text to your manuscript."}
+                : isStaff ? "Add this approved text to the end of the manuscript." : "The team will add this text to your manuscript."}
             </span>
           </p>
           {status === "approved" && isStaff && !readOnly ? (
@@ -425,8 +364,8 @@ function TranscriptDetail({
 
 function StatusBadge({ status }: { status: TranscriptStatus }) {
   return (
-    <Badge variant={status === "approved" || status === "added" ? "default" : status === "changes_requested" ? "secondary" : "outline"}>
-      {TRANSCRIPT_STATUS_LABELS[status]}
+    <Badge variant={status === "draft" ? "outline" : "default"}>
+      {TRANSCRIPT_STATUS_LABELS[status] ?? status}
     </Badge>
   );
 }
