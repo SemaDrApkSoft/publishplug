@@ -78,6 +78,20 @@ export const SOURCE_SERVICE: Record<SourceType, string | null> = {
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
+export const MAX_PRINT_PAGES = 2000;
+export const MAX_PRINT_COPIES = 2147483647;
+export const MAX_PRINT_UNIT_MINOR = 9_999_999_999;
+
+export function pricePrintRun(perCopyMinor: number, perPageMinor: number, pages: number, copies: number) {
+  if (!Number.isInteger(pages) || pages < 1 || pages > MAX_PRINT_PAGES ||
+      !Number.isInteger(copies) || copies < 1 || copies > MAX_PRINT_COPIES) return null;
+  const unitMinor = perCopyMinor + perPageMinor * pages;
+  const totalMinor = unitMinor * copies;
+  if (!Number.isSafeInteger(unitMinor) || unitMinor < 1 || unitMinor > MAX_PRINT_UNIT_MINOR ||
+      !Number.isSafeInteger(totalMinor) || totalMinor > 99_999_999_999_999) return null;
+  return { unitMinor, totalMinor };
+}
+
 /** Word count / 275, rounded up to an even number. */
 export function estimatePageCount(wordCount: number): number {
   if (!wordCount || wordCount <= 0) return 0;

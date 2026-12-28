@@ -63,7 +63,7 @@ For a Node.js deployment, run `npm run build` then `npm start`. The default buil
 1. Confirm the target project in the Supabase dashboard and check its current schema. The SQL files in [supabase/upgrades](supabase/upgrades) assume the original publishing schema under `drizzle/migrations` already exists. They are release upgrades, with one transaction per file.
 2. Apply the pending upgrade files in numeric order through the Supabase SQL Editor or your team's PostgreSQL migration process. Apply files already present in your migration history only once. For the team ownership upgrade, follow the bootstrap SQL in its header if the database has no verified administrator. Use the verified account's UUID from Supabase Auth.
 3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` before building. SSR can use the same values or read `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` at runtime. Browser operations use the publishable key and Supabase row-level security. Never expose a service-role key in a `VITE_*` variable.
-4. Set the Supabase Auth site URL and allowlist the application origin and its `/auth` and `/dashboard` return routes. Configure email verification, delivery, and the sign-in providers in Supabase.
+4. Set the Supabase Auth site URL and allowlist `/auth`, `/auth/reset`, and `/dashboard` for each deployed origin where you want sign-in, password recovery, and signup verification to return. Configure email delivery and sign-in providers in Supabase.
 5. Run `npm test`, `npm exec -- tsc --noEmit`, and `npm run build`. Verify sign-in, author access, team assignments, private uploads, and the publishing journey with staging accounts before updating the hosted app.
 
 ### Checkout

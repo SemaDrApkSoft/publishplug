@@ -41,6 +41,7 @@ import { BookBrief } from "@/components/books/book-brief";
 import { NextSteps, type WorkspaceTab } from "@/components/books/next-steps";
 import { briefQuery, manuscriptQuery, type FileKind } from "@/lib/workspace";
 import { PrintPrep } from "@/components/books/print-prep";
+import { PrintRunQuote } from "@/components/books/print-run-quote";
 import { LaunchHub } from "@/components/books/launch-hub";
 import { launchItemsQuery } from "@/lib/launch-data";
 import { PublishingHub } from "@/components/books/publishing-hub";
@@ -151,6 +152,7 @@ function BookPage() {
     unitPrice: toNum(o.unit_price),
     price: toNum(o.price),
     inPackage: o.in_package,
+    printPages: o.print_page_count,
   });
   const lines = orders.filter((order) => !order.additional_payment_id).map(orderLine);
   const totals = quoteTotals(lines);
@@ -314,6 +316,12 @@ function BookPage() {
             <h2 className="text-2xl font-medium">{ordered ? "Original order" : "Quote & order summary"}</h2>
             {ordered && <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-success"><CheckCircle2 className="h-4 w-4" /> Paid</span>}
           </div>
+          {project.stage === "quoted" && (
+            <PrintRunQuote project={project} rate={data.printRate}
+              line={orders.find((order) => order.service_code === "print_run")}
+              isAuthor={user.id === project.owner_id} isStaff={isStaff}
+              locked={firstPaymentPending || deleting} onChange={refresh} />
+          )}
           <div className="mt-6">
             <QuoteTable
               lines={lines}
@@ -547,7 +555,11 @@ function Workspace({
   const manuscriptLocked = !isStaff && stageIndex(project.stage) >= stageIndex("design");
   const isIdea = project.source_type === "idea";
   const hasTranscripts = isTranscriptSource(project.source_type);
-  const hasPrint = project.package === "print" || orders.some((line) => line.service_code === "interior_design");
+  const paidPrintRun = orders.find((line) =>
+    line.service_code === "print_run" && !line.additional_payment_id && line.status !== "quoted",
+  );
+  const hasPrint = Boolean(paidPrintRun) || project.package === "print" ||
+    orders.some((line) => line.service_code === "interior_design");
   const hasLaunch = stageIndex(project.stage) >= stageIndex("design") &&
     (publishing || orders.some((line) => ["launch_plan", "book_website", "digital_marketing"].includes(line.service_code)));
   const loading = <div className="h-64 animate-pulse rounded-2xl bg-muted" />;
@@ -643,7 +655,7 @@ function Workspace({
               </>}
             </TabsContent>
             <TabsContent value="print" className="mt-6">
-              <PrintPrep project={project} readOnly={locked} />
+              <PrintPrep project={project} paidPageCount={paidPrintRun?.print_page_count ?? null} readOnly={locked} />
             </TabsContent>
             <TabsContent value="launch" className="mt-6">
               <Suspense fallback={loading}><LaunchHub project={project} userId={userId} isStaff={isStaff} onChange={onChange} /></Suspense>

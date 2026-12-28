@@ -10,9 +10,11 @@ export interface DisplayLine {
   unitPrice: number | null;
   price: number | null;
   inPackage: boolean;
+  printPages?: number | null;
 }
 
 function qtyLabel(l: DisplayLine) {
+  if (l.printPages) return `${l.quantity.toLocaleString()} ${l.quantity === 1 ? "copy" : "copies"} × ${formatMoney(l.unitPrice ?? 0, 2)} · ${l.printPages} pages`;
   if (l.pricingType === "per_word") return `${l.quantity.toLocaleString()} words × ${formatMoney(l.unitPrice ?? 0, 2)}`;
   if (l.pricingType === "tiered") return l.tier === "premium" ? "Premium" : "Standard";
   if (l.pricingType === "per_hour") return `${l.quantity} audio hr × ${formatMoney(l.unitPrice ?? 0)}`;

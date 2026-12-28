@@ -16,7 +16,11 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type Spec = { trim_size: TrimSize; paper: Paper; binding: Binding; page_count: number; checks: Record<string, boolean> };
-export function PrintPrep({ project, readOnly }: { project: Project; readOnly: boolean }) {
+export function PrintPrep({ project, paidPageCount, readOnly }: {
+  project: Project;
+  paidPageCount: number | null;
+  readOnly: boolean;
+}) {
   const qc = useQueryClient();
   const projectId = project.id;
   const { data, isLoading } = useQuery(printSpecsQuery(projectId));
@@ -24,7 +28,7 @@ export function PrintPrep({ project, readOnly }: { project: Project; readOnly: b
     trim_size: Object.hasOwn(TRIM_SIZES, project.trim_size) ? project.trim_size as TrimSize : "6x9",
     paper: project.paper === "cream" ? "cream" : "white",
     binding: project.binding === "hardcover" ? "hardcover" : "paperback",
-    page_count: Math.min(2000, Math.max(1, project.page_count_est || estimatePageCount(project.word_count) || 200)),
+    page_count: paidPageCount ?? Math.min(2000, Math.max(1, project.page_count_est || estimatePageCount(project.word_count) || 200)),
     checks: {},
   }));
   const [saving, setSaving] = useState(false);
@@ -52,7 +56,18 @@ export function PrintPrep({ project, readOnly }: { project: Project; readOnly: b
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="rounded-2xl border border-border p-5">
         <h3 className="text-lg font-medium">Cover size calculator</h3>
-        {!data && <p className="mt-1 text-sm text-muted-foreground">Starting with the print choices from your order.</p>}
+        {paidPageCount !== null ? (
+          <div className="mt-1 space-y-2 text-sm text-muted-foreground">
+            <p>Your paid print order includes {paidPageCount} pages per copy.</p>
+            {spec.page_count !== paidPageCount && (
+              <>
+                <p>The current print specs use {spec.page_count} pages.</p>
+                {!readOnly && <Button type="button" variant="outline" size="sm" disabled={saving}
+                  onClick={() => void save({ ...spec, page_count: paidPageCount })}>Use paid page count</Button>}
+              </>
+            )}
+          </div>
+        ) : !data && <p className="mt-1 text-sm text-muted-foreground">Starting with the print choices from your order.</p>}
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Field label="Trim size">
             <Select disabled={readOnly || saving} value={spec.trim_size} onValueChange={(v) => save({ ...spec, trim_size: v as TrimSize })}>

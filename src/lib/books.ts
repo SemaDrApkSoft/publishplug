@@ -30,7 +30,7 @@ export const bookQuery = (id: string) =>
     queryKey: ["book", id],
     refetchInterval: 6000,
     queryFn: async () => {
-      const [p, o, f, pay] = await Promise.all([
+      const [p, o, f, pay, print] = await Promise.all([
         supabase.from("projects").select("*").eq("id", id).maybeSingle(),
         supabase
           .from("orders")
@@ -40,16 +40,19 @@ export const bookQuery = (id: string) =>
           .order("created_at"),
         supabase.from("project_files").select("*").eq("project_id", id).order("created_at"),
         supabase.from("payments").select("*").eq("project_id", id).order("created_at", { ascending: false }),
+        supabase.from("book_print_rates").select("*").eq("project_id", id).maybeSingle(),
       ]);
       if (p.error) throw p.error;
       if (o.error) throw o.error;
       if (f.error) throw f.error;
       if (pay.error) throw pay.error;
+      if (print.error) throw print.error;
       return {
         project: p.data,
         orders: (o.data ?? []) as OrderRow[],
         files: f.data ?? [],
         payments: (pay.data ?? []) as Payment[],
+        printRate: print.data,
       };
     },
   });
