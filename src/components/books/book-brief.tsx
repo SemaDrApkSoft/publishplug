@@ -14,29 +14,40 @@ export function BookBrief({ projectId, isIdea, onSent }: { projectId: string; is
   const queryClient = useQueryClient();
   const { data: row } = useSuspenseQuery(briefQuery(projectId));
   const [answers, setAnswers] = useState<BriefAnswers>((row?.answers as BriefAnswers) ?? {});
-  const [state, setState] = useState<"saved" | "dirty" | "saving">("saved");
+  const [state, setState] = useState<"saved" | "dirty" | "saving" | "error">("saved");
   const [sending, setSending] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(answers);
+  const saving = useRef<Promise<boolean> | null>(null);
   latest.current = answers;
 
   async function persist(extra: { submitted_at?: string } = {}) {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     setState("saving");
-    const { data, error } = await supabase
-      .from("book_briefs")
-      .upsert({ project_id: projectId, answers: latest.current, ...extra })
-      .select()
-      .single();
-    if (error) {
-      setState("dirty");
-      toast.error(`Couldn't save: ${error.message}`);
-      return false;
+    while (saving.current) await saving.current;
+    const submitted = latest.current;
+    const request = (async () => {
+      const { data, error } = await supabase
+        .from("book_briefs")
+        .upsert({ project_id: projectId, answers: submitted, ...extra })
+        .select()
+        .single();
+      if (error) {
+        setState("error");
+        toast.error(`Couldn't save: ${error.message}`);
+        return false;
+      }
+      setState(latest.current === submitted ? "saved" : "dirty");
+      queryClient.setQueryData(briefQuery(projectId).queryKey, data);
+      return true;
+    })();
+    saving.current = request;
+    try {
+      return await request;
+    } finally {
+      saving.current = null;
     }
-    setState("saved");
-    queryClient.setQueryData(briefQuery(projectId).queryKey, data);
-    return true;
   }
 
   useEffect(
@@ -99,9 +110,10 @@ export function BookBrief({ projectId, isIdea, onSent }: { projectId: string; is
       </div>
       <div className="mt-6 flex flex-col gap-3 rounded-2xl bg-paper p-4 sm:flex-row sm:items-center sm:justify-between">
         <span role="status" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-          {state === "saving" ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> : state === "dirty" ? "Editing…" : <><Check className="h-4 w-4 text-success" /> Saved</>}
+          {state === "saving" ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> : state === "dirty" ? "Editing…" : state === "error" ? "Not saved" : <><Check className="h-4 w-4 text-success" /> Saved</>}
           {sentAt && ` · sent ${sentAt.toLocaleDateString(undefined, { dateStyle: "medium" })}`}
         </span>
+        {state === "error" && <Button variant="outline" onClick={() => void persist()}>Retry save</Button>}
         <Button variant="brand" onClick={send} disabled={sending}>
           {sending ? <Loader2 className="animate-spin" /> : <Send />} {sentAt ? "Send update to the team" : "Send brief to the team"}
         </Button>

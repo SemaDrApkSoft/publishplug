@@ -35,6 +35,9 @@ export function CheckoutDialog({
   title,
   total,
   onPaid,
+  onCharge,
+  additionalSummary,
+  onBack,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -42,6 +45,9 @@ export function CheckoutDialog({
   title: string;
   total: number;
   onPaid: () => Promise<unknown>;
+  onCharge?: (brand: string, last4: string) => PromiseLike<{ data: Payment | null; error: { message: string } | null }>;
+  additionalSummary?: React.ReactNode;
+  onBack?: () => void;
 }) {
   const [card, setCard] = useState<CardInput>(empty);
   const [errors, setErrors] = useState<CardErrors>({});
@@ -80,30 +86,35 @@ export function CheckoutDialog({
       setFailure(charge.reason);
       return;
     }
-    const { data, error } = await supabase.rpc("pay_for_book", {
-      _project_id: projectId,
-      _card_brand: cardBrand(card.number),
-      _card_last4: digitsOnly(card.number).slice(-4),
-    });
-    if (error) {
+    const brand = cardBrand(card.number);
+    const last4 = digitsOnly(card.number).slice(-4);
+    try {
+      const { data, error } = onCharge
+        ? await onCharge(brand, last4)
+        : await supabase.rpc("pay_for_book", { _project_id: projectId, _card_brand: brand, _card_last4: last4 });
+      if (error || !data) {
+        setFailure(error?.message ?? "The checkout did not return a receipt.");
+        return;
+      }
+      setReceipt(data);
+      setCard(empty);
+      void onPaid().catch(() => undefined);
+    } catch {
+      setFailure("Couldn’t reach checkout. Retry to retrieve your receipt or finish payment.");
+    } finally {
       setBusy(false);
-      setFailure(error.message);
-      return;
     }
-    await onPaid();
-    setBusy(false);
-    setReceipt(data as Payment);
   }
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
         {receipt ? (
           <>
             <DialogHeader>
               <CheckCircle2 className="h-10 w-10 text-success" />
               <DialogTitle className="font-display text-2xl font-medium">Payment successful</DialogTitle>
-              <DialogDescription>Your order is placed and our team is getting started on your book.</DialogDescription>
+              <DialogDescription>{additionalSummary ? "The new services have been added to your book. This is a separate receipt." : "Your order is placed and our team is getting started on your book."}</DialogDescription>
             </DialogHeader>
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-2xl bg-paper p-5 text-sm">
               <dt className="text-muted-foreground">Amount</dt>
@@ -120,7 +131,7 @@ export function CheckoutDialog({
         ) : (
           <form onSubmit={pay} noValidate>
             <DialogHeader>
-              <DialogTitle className="font-display text-2xl font-medium">Pay for your order</DialogTitle>
+              <DialogTitle className="font-display text-2xl font-medium">{additionalSummary ? "Pay for additional services" : "Pay for your order"}</DialogTitle>
               <DialogDescription>
                 Test mode — no real money moves. Use card{" "}
                 <button type="button" className="font-mono font-semibold text-foreground underline decoration-brand underline-offset-2" onClick={() => set("number", TEST_CARDS.success)}>
@@ -132,7 +143,7 @@ export function CheckoutDialog({
 
             <div className="mt-5 rounded-2xl bg-paper p-5">
               <p className="text-sm text-muted-foreground">{title}</p>
-              <p className="mt-1 font-display text-4xl">{formatMoney(total, 2)}</p>
+              {additionalSummary ?? <p className="mt-1 font-display text-4xl">{formatMoney(total, 2)}</p>}
             </div>
 
             <div className="mt-5 space-y-4">
@@ -176,6 +187,7 @@ export function CheckoutDialog({
               {busy ? <Loader2 className="animate-spin" /> : <Lock />}
               {busy ? "Processing…" : `Pay ${formatMoney(total, 2)}`}
             </Button>
+            {onBack && <Button variant="ghost" type="button" className="mt-2 w-full" onClick={onBack} disabled={busy}>Back to services</Button>}
             <p className="mt-3 text-center text-xs text-muted-foreground">
               Want to see a decline? Use <span className="font-mono">{TEST_CARDS.declined}</span>.
             </p>

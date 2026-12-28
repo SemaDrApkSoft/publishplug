@@ -31,6 +31,15 @@ describe("book brief", () => {
 });
 
 describe("approving team files", () => {
+  it("waits for the latest revision of each deliverable", () => {
+    const old = { kind: "cover", version: 1, review_status: "changes" };
+    const latest = { kind: "cover", version: 2, review_status: "approved" };
+    const interior = { kind: "interior", version: 1, review_status: "approved" };
+    expect(allDeliverablesApproved([old, latest, interior])).toBe(true);
+    expect(allDeliverablesApproved([old, { ...latest, review_status: null }, interior])).toBe(false);
+    expect(allDeliverablesApproved([old, latest, { ...latest, review_status: null }])).toBe(false);
+  });
+
   it("only when every team file is approved", () => {
     expect(allDeliverablesApproved([])).toBe(false);
     expect(allDeliverablesApproved([{ kind: "cover", review_status: "approved" }, { kind: "manuscript", review_status: null }])).toBe(true);

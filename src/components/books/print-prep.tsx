@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import type { Project } from "@/lib/books";
+import { estimatePageCount } from "@/lib/pricing";
 import { printSpecsQuery } from "@/lib/workspace";
 import {
   BINDINGS, PAPERS, PRINT_CHECKS, TRIM_SIZES, coverSize, printReady, toMm,
@@ -14,12 +16,17 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type Spec = { trim_size: TrimSize; paper: Paper; binding: Binding; page_count: number; checks: Record<string, boolean> };
-const DEFAULT: Spec = { trim_size: "6x9", paper: "cream", binding: "paperback", page_count: 200, checks: {} };
-
-export function PrintPrep({ projectId, readOnly }: { projectId: string; readOnly: boolean }) {
+export function PrintPrep({ project, readOnly }: { project: Project; readOnly: boolean }) {
   const qc = useQueryClient();
+  const projectId = project.id;
   const { data, isLoading } = useQuery(printSpecsQuery(projectId));
-  const [spec, setSpec] = useState<Spec>(DEFAULT);
+  const [spec, setSpec] = useState<Spec>(() => ({
+    trim_size: Object.hasOwn(TRIM_SIZES, project.trim_size) ? project.trim_size as TrimSize : "6x9",
+    paper: project.paper === "cream" ? "cream" : "white",
+    binding: project.binding === "hardcover" ? "hardcover" : "paperback",
+    page_count: Math.min(2000, Math.max(1, project.page_count_est || estimatePageCount(project.word_count) || 200)),
+    checks: {},
+  }));
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -31,7 +38,7 @@ export function PrintPrep({ projectId, readOnly }: { projectId: string; readOnly
     setSaving(true);
     const { error } = await supabase.from("print_specs").upsert({ project_id: projectId, ...next });
     setSaving(false);
-    if (error) { toast.error("Couldn't save print details"); return; }
+    if (error) { toast.error("Couldn't save print details. Update a field to retry."); return; }
     void qc.invalidateQueries({ queryKey: ["print-specs", projectId] });
   }
 
@@ -45,28 +52,29 @@ export function PrintPrep({ projectId, readOnly }: { projectId: string; readOnly
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="rounded-2xl border border-border p-5">
         <h3 className="text-lg font-medium">Cover size calculator</h3>
+        {!data && <p className="mt-1 text-sm text-muted-foreground">Starting with the print choices from your order.</p>}
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Field label="Trim size">
-            <Select disabled={readOnly} value={spec.trim_size} onValueChange={(v) => save({ ...spec, trim_size: v as TrimSize })}>
+            <Select disabled={readOnly || saving} value={spec.trim_size} onValueChange={(v) => save({ ...spec, trim_size: v as TrimSize })}>
               <SelectTrigger aria-label="Trim size"><SelectValue /></SelectTrigger>
               <SelectContent>{Object.entries(TRIM_SIZES).map(([k, t]) => <SelectItem key={k} value={k}>{t.label}</SelectItem>)}</SelectContent>
             </Select>
           </Field>
           <Field label="Paper">
-            <Select disabled={readOnly} value={spec.paper} onValueChange={(v) => save({ ...spec, paper: v as Paper })}>
+            <Select disabled={readOnly || saving} value={spec.paper} onValueChange={(v) => save({ ...spec, paper: v as Paper })}>
               <SelectTrigger aria-label="Paper"><SelectValue /></SelectTrigger>
               <SelectContent>{Object.entries(PAPERS).map(([k, p]) => <SelectItem key={k} value={k}>{p.label}</SelectItem>)}</SelectContent>
             </Select>
           </Field>
           <Field label="Binding">
-            <Select disabled={readOnly} value={spec.binding} onValueChange={(v) => save({ ...spec, binding: v as Binding })}>
+            <Select disabled={readOnly || saving} value={spec.binding} onValueChange={(v) => save({ ...spec, binding: v as Binding })}>
               <SelectTrigger aria-label="Binding"><SelectValue /></SelectTrigger>
               <SelectContent>{Object.entries(BINDINGS).map(([k, b]) => <SelectItem key={k} value={k}>{b}</SelectItem>)}</SelectContent>
             </Select>
           </Field>
           <Field label="Page count">
             <Input
-              aria-label="Page count" type="number" min={1} max={2000} disabled={readOnly}
+              aria-label="Page count" type="number" min={1} max={2000} disabled={readOnly || saving}
               value={spec.page_count}
               onChange={(e) => setSpec({ ...spec, page_count: Math.min(2000, Math.max(1, Number(e.target.value) || 1)) })}
               onBlur={() => save(spec)}
@@ -96,7 +104,7 @@ export function PrintPrep({ projectId, readOnly }: { projectId: string; readOnly
           {PRINT_CHECKS.map((x) => (
             <li key={x.id} className="flex items-start gap-3">
               <Checkbox
-                id={`pc-${x.id}`} disabled={readOnly} checked={!!spec.checks[x.id]}
+                id={`pc-${x.id}`} disabled={readOnly || saving} checked={!!spec.checks[x.id]}
                 onCheckedChange={(v) => save({ ...spec, checks: { ...spec.checks, [x.id]: v === true } })}
               />
               <Label htmlFor={`pc-${x.id}`} className="flex-1 font-normal leading-snug">
@@ -105,7 +113,7 @@ export function PrintPrep({ projectId, readOnly }: { projectId: string; readOnly
             </li>
           ))}
         </ul>
-        {!readOnly && !ready && (
+        {!readOnly && !saving && !ready && (
           <Button variant="outline" size="sm" className="mt-5" onClick={() => save({ ...spec, checks: {} })}>Clear ticks</Button>
         )}
       </div>

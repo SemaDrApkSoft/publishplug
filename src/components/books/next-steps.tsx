@@ -5,10 +5,10 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import type { Project, ProjectFile } from "@/lib/books";
 import type { SourceType } from "@/lib/pricing";
-import { allDeliverablesApproved, canStart, startSteps } from "@/lib/writing";
-import { canOpenDesign } from "@/lib/design";
+import { allDeliverablesApproved, canStart, currentDeliverables, startSteps } from "@/lib/writing";
+import { canOpenDesign, isDesignFile } from "@/lib/design";
 
-export type WorkspaceTab = "start" | "brief" | "transcripts" | "manuscript" | "files" | "design" | "print" | "publishing" | "launch" | "messages";
+export type WorkspaceTab = "start" | "brief" | "transcripts" | "manuscript" | "editing" | "files" | "design" | "print" | "publishing" | "launch" | "messages";
 
 /** The author's to-do panel after paying: what to hand over, then what happens next. */
 export function NextSteps({
@@ -25,7 +25,7 @@ export function NextSteps({
   manuscriptWords: number;
   briefSent: boolean;
   isStaff: boolean;
-  onGo: (tab: WorkspaceTab) => void;
+  onGo: (tab: WorkspaceTab, fileKind?: "audio" | "manuscript") => void;
   onChange: () => Promise<unknown>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -38,10 +38,9 @@ export function NextSteps({
   const steps = startSteps(input);
   const ready = canStart(input);
 
-  async function move(stage: "content" | "publishing", note: string, success: string) {
+  async function move(stage: "content" | "publishing", success: string) {
     setBusy(true);
     const { error } = await supabase.from("projects").update({ stage }).eq("id", project.id);
-    if (!error) await supabase.from("messages").insert({ project_id: project.id, body: note });
     setBusy(false);
     if (error) {
       toast.error(error.message);
@@ -64,16 +63,16 @@ export function NextSteps({
                 <span><span className="font-semibold">Step {i + 1}.</span> {s.label}</span>
               </span>
               {!s.done && (
-                <Button variant="outline" size="sm" onClick={() => onGo(s.tab)}>
-                  Go there <ArrowRight />
+                <Button variant="outline" size="sm" onClick={() => onGo(s.tab, s.fileKind)}>
+                  {s.fileKind === "audio" ? "Upload recordings" : s.fileKind === "manuscript" ? "Upload monograph" : s.tab === "brief" ? "Open brief" : "Open manuscript"} <ArrowRight />
                 </Button>
               )}
             </li>
           ))}
-          <li className="flex items-center gap-3 rounded-2xl border border-dashed border-border p-4 text-sm text-muted-foreground">
+          {project.source_type !== "idea" && <li className="flex items-center gap-3 rounded-2xl border border-dashed border-border p-4 text-sm text-muted-foreground">
             <Circle className="h-5 w-5 shrink-0" />
             <span><span className="font-semibold text-foreground">Optional.</span> Fill in the book brief and share reference files — it helps the team get your voice right.</span>
-          </li>
+          </li>}
         </ol>
         <div className="mt-6 flex flex-col gap-3 rounded-2xl bg-paper p-5 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">
@@ -83,7 +82,7 @@ export function NextSteps({
             variant="brand"
             size="lg"
             disabled={!ready || busy}
-            onClick={() => move("content", "I've handed over my material — let's start the book!", "Your book is under way")}
+            onClick={() => move("content", "Your book is under way")}
           >
             {busy ? <Loader2 className="animate-spin" /> : <Rocket />} Start my book
           </Button>
@@ -94,20 +93,22 @@ export function NextSteps({
 
   if (project.stage === "review" && !isStaff) {
     const approved = allDeliverablesApproved(files);
+    const remaining = currentDeliverables(files).filter((file) => file.review_status !== "approved");
     return (
       <div>
         <h3 className="text-xl font-medium">Review your files</h3>
-        <p className="mt-1 text-sm text-muted-foreground">Review covers and layouts in Design, and other deliveries in Files.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Review the latest version of each delivery.</p>
         <div className="mt-6 flex flex-col gap-3 rounded-2xl bg-paper p-5 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">
-            {approved ? "Everything is approved. Send your book to publishing." : "Approve every file from the team to continue."}
+            {approved ? "Everything is approved. Send your book to publishing." : remaining.length ? `${remaining.length} ${remaining.length === 1 ? "delivery needs" : "deliveries need"} your approval.` : "Waiting for the team to send your files."}
           </p>
           <div className="flex gap-2">
-            {!approved && <Button variant="outline" onClick={() => onGo(canOpenDesign(files, false) ? "design" : "files")}>Review deliveries <ArrowRight /></Button>}
+            {remaining.some(isDesignFile) && <Button variant="outline" onClick={() => onGo("design")}>Review designs <ArrowRight /></Button>}
+            {remaining.some((file) => !isDesignFile(file)) && <Button variant="outline" onClick={() => onGo("files")}>Review other files <ArrowRight /></Button>}
             <Button
               variant="brand"
               disabled={!approved || busy}
-              onClick={() => move("publishing", "I've approved everything — please publish my book.", "Sent to publishing")}
+              onClick={() => move("publishing", "Sent to publishing")}
             >
               {busy ? <Loader2 className="animate-spin" /> : <PartyPopper />} Approve & publish
             </Button>

@@ -1,3 +1,7 @@
+import { PaystackReconciliation } from "@/components/books/paystack-reconciliation";
+import { ManualPaymentReviews } from "@/components/books/manual-payment-reviews";
+import { BookTeamOwner, TeamRoles } from "@/components/books/team-management";
+import { teamAccountsQuery, teamOwnersQuery } from "@/lib/team-management";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -9,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { toNum } from "@/lib/books";
 import { formatMoney, quoteTotals } from "@/lib/pricing";
 import { myRolesQuery } from "@/lib/roles";
-import { STAGES, type Stage } from "@/lib/stages";
+import { STAGES, stageResponsibility, type Stage } from "@/lib/stages";
 import { allBooksQuery } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +35,13 @@ export const Route = createFileRoute("/_authenticated/staff")({
 function StaffBoard() {
   const roles = useQuery(myRolesQuery);
   const isStaff = !!roles.data?.some((r) => r === "staff" || r === "admin");
-  const books = useQuery({ ...allBooksQuery, enabled: isStaff });
+  const isAdmin = !!roles.data?.includes("admin");
+  const { user } = Route.useRouteContext();
+  const books = useQuery({ ...allBooksQuery(isAdmin), enabled: isStaff });
+  const owners = useQuery({ ...teamOwnersQuery, enabled: isStaff });
+  const accounts = useQuery({ ...teamAccountsQuery, enabled: isAdmin });
+  const [showRoles, setShowRoles] = useState(false);
+  const ownersByBook = new Map(owners.data?.map((owner) => [owner.project_id, owner]));
   const [filter, setFilter] = useState<Stage | "all">("all");
   const [q, setQ] = useState("");
 
@@ -64,10 +74,17 @@ function StaffBoard() {
   return (
     <AppShell>
       <p className="eyebrow">Team board</p>
-      <h1 className="mt-2 text-4xl font-medium md:text-5xl">Books in progress</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="mt-2 text-4xl font-medium md:text-5xl">Books in progress</h1>
+        {isAdmin && <Button variant="outline" aria-expanded={showRoles} onClick={() => setShowRoles(!showRoles)}>Team roles</Button>}
+      </div>
+      {isAdmin && accounts.isError && <p role="alert" className="mt-3 text-sm text-destructive">Team roles could not load. Check the database setup or retry.</p>}
+      {isAdmin && showRoles && accounts.data && <TeamRoles accounts={accounts.data} userId={user.id} />}
+      {isAdmin && <PaystackReconciliation userId={user.id} onSettled={() => books.refetch()} />}
+      {isAdmin && <ManualPaymentReviews onReviewed={() => books.refetch()} />}
       <div className="mt-6 flex flex-wrap gap-2">
         <Chip active={filter === "all"} onClick={() => setFilter("all")}>All · {books.data?.length ?? 0}</Chip>
-        {STAGES.filter((s) => s.key !== "draft").map((s) => (
+        {STAGES.filter((s) => isAdmin || s.key !== "draft").map((s) => (
           <Chip key={s.key} active={filter === s.key} onClick={() => setFilter(s.key)}>
             {s.label} · {counts[s.key] ?? 0}
           </Chip>
@@ -82,11 +99,11 @@ function StaffBoard() {
         {rows.map((b) => {
           const t = quoteTotals((b.orders ?? []).map((o) => ({ price: toNum(o.price) })));
           return (
-            <li key={b.id}>
+            <li key={b.id} className="rounded-2xl border border-border bg-card p-5 shadow-soft">
               <Link
                 to="/books/$bookId"
                 params={{ bookId: b.id }}
-                className="group flex flex-col gap-3 rounded-2xl border border-border bg-card p-5 shadow-soft transition-all hover:-translate-y-0.5 hover:shadow-lift sm:flex-row sm:items-center sm:justify-between"
+                className="group flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0">
                   <StageBadge stage={b.stage} />
@@ -96,11 +113,13 @@ function StaffBoard() {
                   </p>
                 </div>
                 <div className="flex items-center gap-4 text-sm">
-                  {t.pendingQuotes > 0 && <span className="font-semibold text-flame">Needs a quote</span>}
+                  <span className={b.stage === "quoted" && t.pendingQuotes > 0 ? "font-semibold text-flame" : "text-muted-foreground"}>{b.stage === "quoted" && t.pendingQuotes > 0 ? "Needs a quote" : stageResponsibility(b.stage, t.pendingQuotes, true)}</span>
                   <span className="font-semibold tabular-nums">{formatMoney(t.total)}</span>
                   <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-1" />
                 </div>
               </Link>
+              <BookTeamOwner bookId={b.id} title={b.title} owner={ownersByBook.get(b.id)}
+                accounts={isAdmin ? accounts.data : undefined} unavailable={owners.isError || owners.isLoading} />
             </li>
           );
         })}

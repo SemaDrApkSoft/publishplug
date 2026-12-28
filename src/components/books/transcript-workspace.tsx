@@ -8,7 +8,7 @@ import {
   FileText,
   FileUp,
   Loader2,
-    Plus,
+  Plus,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -20,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import type { Project, ProjectFile } from "@/lib/books";
-import { transcriptsQuery, type Transcript } from "@/lib/transcript-data";
+import { transcriptCorrectionsQuery, transcriptsQuery, type Transcript } from "@/lib/transcript-data";
 import {
   TRANSCRIPT_STATUS_LABELS,
   canAddTranscript,
@@ -64,8 +64,8 @@ export function TranscriptWorkspace({
           <h3 className="text-xl font-medium">{interview ? "Interview transcripts" : "Audio transcripts"}</h3>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             {isStaff
-              ? "Paste or type each transcript, check it against the recording, approve it, then add the approved text to the manuscript."
-              : "Transcripts the team has checked and approved. Approved text is added to your manuscript by the team."}
+              ? "Paste or type each transcript, check it against the recording, approve it, review any corrections the author flags, then add the approved text to the manuscript."
+              : "Review team-approved transcripts and flag any corrections before production begins."}
           </p>
         </div>
         {isStaff && !readOnly && (
@@ -118,6 +118,7 @@ export function TranscriptWorkspace({
               recordings={recordings}
               isStaff={isStaff}
               readOnly={readOnly}
+              canFlag={!isStaff && (project.stage === "ordered" || project.stage === "content")}
               nextNumber={transcripts.length + 1}
               onCreated={(id) => {
                 setCreating(false);
@@ -148,6 +149,7 @@ function TranscriptDetail({
   recordings,
   isStaff,
   readOnly,
+  canFlag,
   nextNumber,
   onCreated,
   onCancel,
@@ -158,6 +160,7 @@ function TranscriptDetail({
   recordings: ProjectFile[];
   isStaff: boolean;
   readOnly: boolean;
+  canFlag: boolean;
   nextNumber: number;
   onCreated: (id: string) => void;
   onCancel: () => void;
@@ -167,16 +170,22 @@ function TranscriptDetail({
   const importInput = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState(transcript?.title ?? `Transcript ${nextNumber}`);
   const [content, setContent] = useState(transcript?.content ?? "");
-  const [sourceFileId, setSourceFileId] = useState(transcript?.source_file_id ?? recordings[0]?.id ?? null);
+  const [sourceFileId, setSourceFileId] = useState(transcript ? transcript.source_file_id : (recordings[0]?.id ?? null));
   const [busy, setBusy] = useState<string | null>(null);
   const status = (transcript?.status ?? "draft") as TranscriptStatus;
   const editable = !readOnly && (transcript === null || canEditTranscript(status, isStaff));
+  const corrections = useQuery(transcriptCorrectionsQuery(transcript?.id));
+  const openCorrection = corrections.data?.find((item) => !item.resolved_at);
+  const resolvedCorrection = corrections.data?.find((item) => item.resolved_at);
+  const unsaved = !!transcript && (title.trim() !== transcript.title || content !== transcript.content ||
+    sourceFileId !== transcript.source_file_id);
   const recording = recordings.find((file) => file.id === sourceFileId) ?? null;
 
   async function refresh() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["transcripts", projectId] }),
       queryClient.invalidateQueries({ queryKey: ["messages", projectId] }),
+      queryClient.invalidateQueries({ queryKey: ["transcript-corrections", transcript?.id] }),
     ]);
   }
 
@@ -221,7 +230,7 @@ function TranscriptDetail({
   }
 
   async function addToManuscript() {
-    if (!transcript || !canAddTranscript(status, isStaff)) return;
+    if (!transcript || !canAddTranscript(status, isStaff) || openCorrection || unsaved) return;
     if (!window.confirm(`Add “${transcript.title}” to the end of the manuscript? This can only be done once.`)) return;
     setBusy("add");
     const { error } = await supabase.rpc("add_transcript_to_manuscript", { _transcript_id: transcript.id });
@@ -236,6 +245,36 @@ function TranscriptDetail({
     }
     await refresh();
     toast.success("Approved text added to the manuscript");
+  }
+
+  const [correctionOpen, setCorrectionOpen] = useState(false);
+  const [correction, setCorrection] = useState("");
+  const [resolution, setResolution] = useState("");
+  async function sendCorrection() {
+    if (!correction.trim() || !transcript) return;
+    setBusy("flag");
+    const { error } = await supabase.rpc("flag_transcript_correction", {
+      p_transcript: transcript.id, p_note: correction, p_updated_at: transcript.updated_at,
+    });
+    setBusy(null);
+    if (error) { toast.error(error.message); await refresh(); return; }
+    setCorrection("");
+    setCorrectionOpen(false);
+    await refresh();
+    toast.success("Correction flagged for the team");
+  }
+
+  async function resolveCorrection() {
+    if (!openCorrection || !transcript || !resolution.trim() || unsaved) return;
+    setBusy("resolve");
+    const { error } = await supabase.rpc("resolve_transcript_correction", {
+      p_correction: openCorrection.id, p_resolution: resolution, p_updated_at: transcript.updated_at,
+    });
+    setBusy(null);
+    if (error) { toast.error(error.message); await refresh(); return; }
+    setResolution("");
+    await refresh();
+    toast.success("Correction resolved");
   }
 
   async function remove() {
@@ -321,11 +360,11 @@ function TranscriptDetail({
       {editable && (
         <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-border pt-5">
           {!transcript && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
-          {transcript && status === "draft" && (
+          {transcript && status === "draft" && !openCorrection && !corrections.isPending && !corrections.isError && (
             <Button variant="ghost" onClick={remove} disabled={busy !== null}><Trash2 /> Delete</Button>
           )}
           <Button variant="outline" onClick={() => save("draft")} disabled={busy !== null}>
-            {busy === "draft" ? <Loader2 className="animate-spin" /> : <Check />} {transcript ? "Save changes" : "Save draft"}
+            {busy === "draft" ? <Loader2 className="animate-spin" /> : <Check />} {status === "approved" ? "Return to draft" : transcript ? "Save changes" : "Save draft"}
           </Button>
           {status === "approved" ? (
             <Button variant="brand" onClick={() => save("approved")} disabled={busy !== null || !content.trim()}>
@@ -339,6 +378,43 @@ function TranscriptDetail({
         </div>
       )}
 
+      {transcript && corrections.isError && (
+        <Button className="mt-4" variant="outline" onClick={() => void corrections.refetch()}>Retry loading corrections</Button>
+      )}
+      {openCorrection && (
+        <section className="mt-5 space-y-3 rounded-2xl border border-border p-4" aria-label="Open transcript correction">
+          <h4 className="font-medium">Correction awaiting team review</h4>
+          <p className="whitespace-pre-wrap break-words text-sm">{openCorrection.note}</p>
+          {isStaff && !readOnly && (
+            <div className="space-y-2">
+              {(unsaved || status !== "approved") && <p className="text-sm text-muted-foreground">Save and approve the text before resolving this correction.</p>}
+              <Label htmlFor="transcript-resolution">How the correction was handled</Label>
+              <Textarea id="transcript-resolution" disabled={busy !== null || unsaved || status !== "approved"} value={resolution} maxLength={2000} onChange={(event) => setResolution(event.target.value)} />
+              <Button variant="outline" disabled={busy !== null || unsaved || status !== "approved" || !resolution.trim()}
+                onClick={() => void resolveCorrection()}>Resolve correction</Button>
+            </div>
+          )}
+        </section>
+      )}
+      {!openCorrection && resolvedCorrection && (
+        <details className="mt-4 rounded-2xl border border-border p-4 text-sm">
+          <summary className="cursor-pointer font-medium">Latest correction resolved</summary>
+          <p className="mt-2 whitespace-pre-wrap break-words">{resolvedCorrection.note}</p>
+          <p className="mt-2 whitespace-pre-wrap break-words text-muted-foreground">{resolvedCorrection.resolution}</p>
+        </details>
+      )}
+      {transcript && canFlag && status === "approved" && corrections.isSuccess && !openCorrection && (
+        <div className="mt-4 space-y-2">
+          {correctionOpen ? <>
+            <Label htmlFor="transcript-correction">Transcript correction</Label>
+            <Textarea id="transcript-correction" value={correction} maxLength={2000}
+              placeholder="Include the passage or timestamp and what needs correcting."
+              onChange={(event) => setCorrection(event.target.value)} />
+            <Button variant="outline" disabled={busy !== null || !correction.trim()} onClick={() => void sendCorrection()}>Send correction</Button>
+            <Button variant="ghost" disabled={busy !== null} onClick={() => setCorrectionOpen(false)}>Cancel</Button>
+          </> : <Button variant="outline" onClick={() => setCorrectionOpen(true)}>Flag a correction</Button>}
+        </div>
+      )}
       {transcript && (status === "approved" || status === "added") && (
         <div className="mt-5 flex flex-col justify-between gap-3 rounded-2xl bg-paper p-4 sm:flex-row sm:items-center">
           <p className="text-sm">
@@ -346,11 +422,12 @@ function TranscriptDetail({
             <span className="mt-1 block text-muted-foreground">
               {status === "added"
                 ? `Added ${transcript.added_at ? new Date(transcript.added_at).toLocaleDateString(undefined, { dateStyle: "medium" }) : "successfully"}. This transcript is now locked.`
-                : isStaff ? "Add this approved text to the end of the manuscript." : "The team will add this text to your manuscript."}
+                : openCorrection ? "The transcript is on hold until the correction is resolved."
+                  : isStaff ? "Add this approved text to the end of the manuscript." : "The team will add this text to your manuscript."}
             </span>
           </p>
           {status === "approved" && isStaff && !readOnly ? (
-            <Button variant="brand" className="shrink-0" onClick={addToManuscript} disabled={busy !== null}>
+            <Button variant="brand" className="shrink-0" onClick={addToManuscript} disabled={busy !== null || !corrections.isSuccess || !!openCorrection || unsaved}>
               {busy === "add" ? <Loader2 className="animate-spin" /> : <FilePlus2 />} Add to manuscript
             </Button>
           ) : status === "added" ? (

@@ -10,6 +10,12 @@ export const PUBLISHING_CHECKS = [
   { id: "proof", label: "Print proof or ebook preview checked" },
 ] as const;
 
+const AI_DECLARATION_CHECK = { id: "ai_declaration", label: "AI use declared to stores" } as const;
+
+export function publishingChecklist(aiAssisted: boolean) {
+  return aiAssisted ? [...PUBLISHING_CHECKS, AI_DECLARATION_CHECK] : PUBLISHING_CHECKS;
+}
+
 export function normalizeIsbn(value: string): string | null {
   const digits = value.replace(/[\s-]/g, "");
   if (!/^(978|979)\d{10}$/.test(digits)) return null;
@@ -19,10 +25,10 @@ export function normalizeIsbn(value: string): string | null {
 
 export function publishingChecks(value: unknown): Record<string, boolean> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  return Object.fromEntries(PUBLISHING_CHECKS.map(({ id }) => [id, Reflect.get(value, id) === true]));
+  return Object.fromEntries(publishingChecklist(true).map(({ id }) => [id, Reflect.get(value, id) === true]));
 }
 
-export function publishingComplete(value: unknown) {
+export function publishingComplete(value: unknown, aiAssisted = false) {
   const checks = publishingChecks(value);
-  return PUBLISHING_CHECKS.every(({ id }) => checks[id] === true);
+  return publishingChecklist(aiAssisted).every(({ id }) => checks[id] === true);
 }

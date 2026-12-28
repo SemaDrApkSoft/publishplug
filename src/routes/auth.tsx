@@ -50,6 +50,7 @@ function GoogleIcon() {
 function AuthPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
+  const preview = import.meta.env["VITE_PUBLISHPLUG_PREVIEW"] === "true";
   const [mode, setMode] = useState<"signin" | "signup">(search.mode ?? "signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -125,6 +126,9 @@ function AuthPage() {
                 {mode === "signup" ? "Free to join. Get an itemised quote in minutes." : "Pick up where you left off."}
               </p>
 
+              {preview ? (
+                <p className="mt-6 rounded-xl bg-paper p-3 text-sm">Use the demo author or team account shared with this preview. The workspace uses test data.</p>
+              ) : <>
               <div className="mt-8 grid gap-2.5">
                 <Button type="button" variant="provider" size="lg" onClick={() => social("google")}>
                   <GoogleIcon /> Continue with Google
@@ -135,7 +139,9 @@ function AuthPage() {
                 <span className="h-px flex-1 bg-border" /> or with email <span className="h-px flex-1 bg-border" />
               </div>
 
-              <form onSubmit={onSubmit} className="space-y-4">
+              </>}
+
+              <form onSubmit={onSubmit} className={preview ? "mt-6 space-y-4" : "space-y-4"}>
                 {mode === "signup" && (
                   <div className="space-y-1.5">
                     <Label htmlFor="name">Full name</Label>
@@ -164,7 +170,7 @@ function AuthPage() {
                 </Button>
               </form>
 
-              <p className="mt-6 text-center text-sm text-muted-foreground">
+              {!preview && <p className="mt-6 text-center text-sm text-muted-foreground">
                 {mode === "signup" ? "Already have an account?" : "New to Publish Plug?"}{" "}
                 <button
                   type="button"
@@ -173,7 +179,7 @@ function AuthPage() {
                 >
                   {mode === "signup" ? "Sign in" : "Create an account"}
                 </button>
-              </p>
+              </p>}
             </>
           )}
         </div>

@@ -2,7 +2,7 @@
 
 ## Phase 1 — done
 - [x] Landing page, pricing page with calculator
-- [x] Sign-up / sign-in (email, Google, Lovable)
+- [x] Sign-up / sign-in (Supabase email and Google)
 - [x] Author dashboard, 4-step new book wizard, quote calculator
 - [x] Test-mode card checkout (4242 card, decline card, receipt) — swap for real payments later
 

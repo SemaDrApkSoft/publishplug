@@ -26,6 +26,7 @@ export function MessageThread({
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (import.meta.env["VITE_PUBLISHPLUG_PREVIEW"] === "true") return;
     const channel = supabase
       .channel(`messages-${projectId}-${Math.random().toString(36).slice(2)}`)
       .on(

@@ -13,7 +13,7 @@ describe("launch dates", () => {
 });
 describe("website previews", () => {
   it("accepts secure website links", () => {
-    expect(websitePreviewUrl(" https://publishplug.lovable.app/book ")).toBe("https://publishplug.lovable.app/book");
+    expect(websitePreviewUrl(" https://publishplug.example/book ")).toBe("https://publishplug.example/book");
   });
   it("rejects unsafe schemes and embedded credentials", () => {
     expect(websitePreviewUrl("javascript:alert(1)")).toBeNull();

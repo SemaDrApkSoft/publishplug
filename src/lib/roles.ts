@@ -11,7 +11,8 @@ export const myRolesQuery = queryOptions({
     if (error) throw error;
     return (data ?? []).map((r) => r.role as string);
   },
-  staleTime: 60_000,
+  staleTime: 10_000,
+  refetchInterval: 15_000,
 });
 
 /** UI hint only — every staff action is also enforced by the database. */

@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { bookQuery, draftFromBook, emptyDraft, saveBook, type BookDraft } from "@/lib/books";
+import { bookQuery, draftFromBook, emptyDraft, hasStaffPrice, saveBook, type BookDraft } from "@/lib/books";
 import { GENRES, MODULE_LABELS, SOURCE_OPTIONS, TRIM_SIZES } from "@/lib/catalog";
 import {
   AUDIO_ADDON,
@@ -73,10 +73,30 @@ function EditDraft({ id }: { id: string }) {
       </AppShell>
     );
   }
+  if (data.project.deletion_started_at) {
+    return (
+      <AppShell>
+        <p className="text-muted-foreground">This book is being deleted.</p>
+        <Button variant="outline" className="mt-4" asChild>
+          <Link to="/books/$bookId" params={{ bookId: id }}>Back to book</Link>
+        </Button>
+      </AppShell>
+    );
+  }
   if (!["draft", "quoted"].includes(data.project.stage)) {
     return (
       <AppShell>
         <p className="text-muted-foreground">This order has been placed and can no longer be edited.</p>
+        <Button variant="outline" className="mt-4" asChild>
+          <Link to="/books/$bookId" params={{ bookId: id }}>Back to book</Link>
+        </Button>
+      </AppShell>
+    );
+  }
+  if (hasStaffPrice(data.orders)) {
+    return (
+      <AppShell>
+        <p className="text-muted-foreground">The team has priced this quote. Open your book to message them about changes.</p>
         <Button variant="outline" className="mt-4" asChild>
           <Link to="/books/$bookId" params={{ bookId: id }}>Back to book</Link>
         </Button>
@@ -145,12 +165,17 @@ function Wizard({ id, initial }: { id?: string; initial: BookDraft }) {
       setStep(2);
       return;
     }
+    if (stage === "quoted" && needsHours && !(d.audio_hours > 0)) {
+      toast.error("Tell us roughly how many hours of audio you have.");
+      setStep(1);
+      return;
+    }
     setSaving(stage);
     try {
       const bookId = await saveBook({ id, draft: d, lines, pageCount, stage });
       await queryClient.invalidateQueries({ queryKey: ["books"] });
       await queryClient.invalidateQueries({ queryKey: ["book", bookId] });
-      toast.success(stage === "draft" ? "Draft saved" : "Your quote is ready");
+      toast.success(stage === "draft" ? "Draft saved" : lines.some((line) => line.price == null) ? "Quote requested" : "Quote prepared");
       navigate({ to: "/books/$bookId", params: { bookId } });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not save your book");
@@ -228,7 +253,7 @@ function Wizard({ id, initial }: { id?: string; initial: BookDraft }) {
                 <Field label="Language" htmlFor="language">
                   <Input id="language" value={d.language} onChange={(e) => set("language", e.target.value)} />
                 </Field>
-                <Field label={d.source_type === "idea" ? "How many words should the finished book be?" : "Approximate word count"} htmlFor="words" hint={d.source_type === "idea" ? `Ghostwriting is priced per word of the finished book${pageCount ? ` · ≈ ${pageCount} printed pages` : ""}.` : pageCount ? `≈ ${pageCount} printed pages (you can adjust this later)` : "Your best estimate is fine."}>
+                <Field label={d.source_type === "idea" ? "How many words should the finished book be?" : "Approximate word count"} htmlFor="words" hint={d.source_type === "idea" ? `Used by the team to prepare your ghostwriting quote${pageCount ? ` · ≈ ${pageCount} printed pages` : ""}.` : pageCount ? `≈ ${pageCount} printed pages (you can adjust this later)` : "Your best estimate is fine."}>
                   <Input
                     id="words"
                     type="number"

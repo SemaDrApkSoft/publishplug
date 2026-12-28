@@ -1,17 +1,20 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import type { Tables, TablesInsert } from "@/integrations/supabase/types";
+import type { Database, Json, Tables } from "@/integrations/supabase/types";
 import { PACKAGES, SOURCE_SERVICE, type PackageCode, type QuoteLine, type SourceType, type Tier } from "./pricing";
+import type { DesignSampleType } from "./design";
 import type { Stage } from "./stages";
 
 export type Project = Tables<"projects">;
-export type OrderRow = Tables<"orders"> & { services: { name: string; pricing_type: string } | null };
+export type OrderRow = Tables<"orders"> & { additional_payment_id?: string | null; services: { name: string; pricing_type: string } | null };
 export type Message = Tables<"messages">;
-export type ProjectFile = Tables<"project_files">;
-export type Payment = Tables<"payments">;
+export type ProjectFile = Tables<"project_files"> & { design_type?: DesignSampleType | null };
+export type Payment = Tables<"payments"> & { additional_checkout_id?: string | null };
 
 export const myBooksQuery = queryOptions({
   queryKey: ["books"],
+  refetchInterval: 10000,
   queryFn: async () => {
     const { data, error } = await supabase
       .from("projects")
@@ -25,6 +28,7 @@ export const myBooksQuery = queryOptions({
 export const bookQuery = (id: string) =>
   queryOptions({
     queryKey: ["book", id],
+    refetchInterval: 6000,
     queryFn: async () => {
       const [p, o, f, pay] = await Promise.all([
         supabase.from("projects").select("*").eq("id", id).maybeSingle(),
@@ -45,7 +49,7 @@ export const bookQuery = (id: string) =>
         project: p.data,
         orders: (o.data ?? []) as OrderRow[],
         files: f.data ?? [],
-        payment: pay.data?.[0] ?? null,
+        payments: (pay.data ?? []) as Payment[],
       };
     },
   });
@@ -160,28 +164,33 @@ export async function saveBook(opts: {
     stage,
   };
 
-  let id = opts.id;
-  if (id) {
-    const { error } = await supabase.from("projects").update(row).eq("id", id);
-    if (error) throw error;
-    const del = await supabase.from("orders").delete().eq("project_id", id);
-    if (del.error) throw del.error;
-  } else {
-    const { data, error } = await supabase.from("projects").insert(row).select("id").single();
-    if (error) throw error;
-    id = data.id;
-  }
+  // Align this function signature with the SQL supplied for the managed database.
+  type QuoteDatabase = Database & {
+    public: {
+      Functions: {
+        save_book_quote: {
+          Args: { book_id: string | null; details: Json; services: Json };
+          Returns: string;
+        };
+      };
+    };
+  };
+  const quoteClient = supabase as unknown as SupabaseClient<QuoteDatabase>;
+  const { data, error } = await quoteClient.rpc("save_book_quote", {
+    book_id: opts.id ?? null,
+    details: row,
+    services: lines.map((line) => ({
+      service_code: line.code,
+      quantity: line.quantity,
+      tier: line.tier,
+      in_package: line.inPackage,
+    })),
+  });
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("The book couldn't be saved.");
+  return data;
+}
 
-  if (lines.length) {
-    const inserts: TablesInsert<"orders">[] = lines.map((l) => ({
-      project_id: id!,
-      service_code: l.code,
-      quantity: l.quantity,
-      tier: l.tier,
-      in_package: l.inPackage,
-    }));
-    const { error } = await supabase.from("orders").insert(inserts);
-    if (error) throw error;
-  }
-  return id!;
+export function hasStaffPrice(orders: { price: number | null; services: { pricing_type: string } | null }[]): boolean {
+  return orders.some((order) => order.services?.pricing_type === "quote" && order.price !== null);
 }

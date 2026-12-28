@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { myBooksQuery, toNum } from "@/lib/books";
 import { formatMoney, quoteTotals } from "@/lib/pricing";
-import { stageInfo, stageProgress } from "@/lib/stages";
+import { stageIndex, stageInfo, stageProgress, stageResponsibility, STAGES } from "@/lib/stages";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -75,18 +75,20 @@ function Dashboard() {
                     </span>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <StageBadge stage={b.stage} />
+                    {b.deletion_started_at
+                      ? <span className="text-sm font-semibold text-muted-foreground">Deletion in progress</span>
+                      : <StageBadge stage={b.stage} />}
                     <h2 className="mt-2 truncate text-xl font-medium group-hover:text-brand-deep">{b.title}</h2>
                     {b.subtitle && <p className="truncate text-sm text-muted-foreground">{b.subtitle}</p>}
                   </div>
                 </div>
-                <p className="mt-5 text-sm"><span className="font-semibold">Next: </span><span className="text-muted-foreground">{stageInfo(b.stage).next}</span></p>
+                <p className="mt-5 text-sm">{b.deletion_started_at ? "Open this book to finish deleting its private files." : <><span className="font-semibold">{stageResponsibility(b.stage, totals.pendingQuotes)}. </span><span className="text-muted-foreground">{b.stage === "quoted" && totals.pendingQuotes ? "The team is preparing your custom price." : stageInfo(b.stage).next}</span></>}</p>
                 <div className="mt-4 space-y-1.5">
                   <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>{pct}% complete</span>
+                    <span>Stage {stageIndex(b.stage) + 1} of {STAGES.length}</span>
                     {totals.total > 0 && <span className="font-semibold text-foreground">{formatMoney(totals.total)}</span>}
                   </div>
-                  <Progress value={pct} className="h-1.5" />
+                  <Progress aria-label="Book stage" value={pct} className="h-1.5" />
                 </div>
               </Link>
             );

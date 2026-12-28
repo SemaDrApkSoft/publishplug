@@ -7,14 +7,19 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { uploadBookFile } from "@/lib/book-file-upload";
+import { storageUploadLimitLabel } from "@/lib/storage-limits";
 import type { ProjectFile } from "@/lib/books";
 import { FilePreview } from "@/components/books/file-preview";
-import { isDesignFile, DESIGN_KINDS } from "@/lib/design";
+import { currentDeliverables } from "@/lib/writing";
+import { designClient } from "@/lib/design-choices-data";
+import { isDesignFile, DESIGN_KINDS, DESIGN_SAMPLE_TYPES, designSampleType, hasFavouriteForEachType, waitingForFinalDesigns, type DesignChoice, type DesignSampleType } from "@/lib/design";
 import {
+  acceptsFile,
   AUTHOR_KINDS,
   DELIVERABLE_KINDS,
+  FILE_ACCEPT,
   FILE_KIND_LABELS,
-  MAX_UPLOAD_BYTES,
   SAMPLE_KIND,
   STAFF_UPLOAD_KINDS,
   printSpecsQuery,
@@ -30,6 +35,13 @@ export function ProjectFiles({
   isStaff,
   onChange,
   section = "files",
+  initialKind,
+  onOpenManuscript,
+  showPrint = true,
+  choices,
+  choicesFailed,
+  choicesClosed = false,
+  onChoicesChange,
   readOnly = false,
 }: {
   projectId: string;
@@ -38,47 +50,86 @@ export function ProjectFiles({
   isStaff: boolean;
   onChange: () => Promise<unknown>;
   section?: "files" | "design";
+  initialKind?: FileKind | undefined;
+  onOpenManuscript?: ((file: ProjectFile) => void) | undefined;
+  showPrint?: boolean;
+  choices?: DesignChoice[] | undefined;
+  choicesFailed?: boolean | undefined;
+  choicesClosed?: boolean;
+  onChoicesChange?: () => Promise<unknown>;
   readOnly?: boolean;
 }) {
   const design = section === "design";
   const kinds: FileKind[] = isStaff ? (design ? [...DESIGN_KINDS] : STAFF_UPLOAD_KINDS.filter((k) => !isDesignFile({ kind: k }))) : AUTHOR_KINDS;
-  const [kind, setKind] = useState<FileKind>(kinds[0] ?? "manuscript");
+  const [kind, setKind] = useState<FileKind>(initialKind && kinds.includes(initialKind) ? initialKind : kinds[0] ?? "manuscript");
+  const [sampleType, setSampleType] = useState<DesignSampleType>("cover");
+  const [choosing, setChoosing] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [results, setResults] = useState<{ name: string; status: string }[]>([]);
   const input = useRef<HTMLInputElement>(null);
 
-  const yours = files.filter((f) => AUTHOR_KINDS.includes(f.kind as FileKind));
-  const deliverables = files.filter((f) => DELIVERABLE_KINDS.includes(f.kind as FileKind) && isDesignFile(f) === design);
+  const yours = files.filter((f) => AUTHOR_KINDS.includes(f.kind as FileKind) && !f.storage_path.startsWith(`${projectId}/barcode/`) && !f.name.startsWith("Barcode — ") && !f.storage_path.startsWith(`${projectId}/store-fix/`));
+  const current = currentDeliverables(files);
+  const deliverables = current.filter((f) => isDesignFile(f) === design);
+  const history = files.filter((f) => DELIVERABLE_KINDS.includes(f.kind as FileKind) &&
+    isDesignFile(f) === design && !current.some((file) => file.id === f.id));
   const samples = files.filter((f) => f.kind === SAMPLE_KIND);
+  const sampleTypes = Object.keys(DESIGN_SAMPLE_TYPES) as DesignSampleType[];
+  const confirmed = choices?.some((choice) => !!choice.confirmed_at) ?? false;
+  const canPick = !isStaff && !choicesClosed && !readOnly && choices !== undefined && !choicesFailed && !confirmed;
+
+  async function changeChoice(
+    action: PromiseLike<{ error: { message: string } | null }>,
+    success?: string,
+  ) {
+    setChoosing(true);
+    try {
+      const { error } = await action;
+      if (error) { toast.error(error.message); return false; }
+      if (success) toast.success(success);
+      return true;
+    } finally {
+      await onChoicesChange?.();
+      setChoosing(false);
+    }
+  }
+
 
   async function upload(list: FileList | null) {
     if (!list?.length) return;
+    const batch = Array.from(list);
+    setResults(batch.map((file) => ({ name: file.name, status: "Queued" })));
+    const report = (index: number, status: string) => setResults((items) =>
+      items.map((item, position) => position === index ? { ...item, status } : item));
     setUploading(true);
+    let uploaded = 0;
+    let version = Math.max(0, ...files.filter((file) => file.kind === kind).map((file) => file.version));
     try {
-      let version = Math.max(0, ...files.filter((f) => f.kind === kind).map((f) => f.version));
-      for (const file of Array.from(list)) {
-        if (file.size > MAX_UPLOAD_BYTES) throw new Error(`${file.name} is larger than 200 MB`);
-        const path = storagePath(projectId, kind, file.name);
-        const up = await supabase.storage.from("project-files").upload(path, file);
-        if (up.error) throw up.error;
-        version += 1;
-        // samples are options, not versions: number them as Option 1, 2, 3…
-        const ins = await supabase.from("project_files").insert({
-          project_id: projectId,
-          kind,
-          name: file.name,
-          storage_path: path,
-          size_bytes: file.size,
-          version,
-        });
-        if (ins.error) {
-          await supabase.storage.from("project-files").remove([path]);
-          throw ins.error;
+      for (const [index, file] of batch.entries()) {
+        report(index, "Uploading");
+        try {
+          if (!acceptsFile(kind, file.name)) throw new Error(`Choose a ${FILE_KIND_LABELS[kind].toLowerCase()} file (${FILE_ACCEPT[kind]})`);
+          const path = storagePath(projectId, kind, file.name);
+          await uploadBookFile("project-files", path, file, (percent) =>
+            report(index, percent < 100 ? `Uploading ${percent}%` : "Saving file"));
+          report(index, "Saving file");
+          const ins = await designClient.from("project_files").insert({
+            project_id: projectId, kind, name: file.name, storage_path: path, size_bytes: file.size, version: version + 1,
+          });
+          if (ins.error) {
+            const cleanup = await supabase.storage.from("project-files").remove([path]);
+            throw new Error(cleanup.error ? `${ins.error.message}. Couldn't remove the incomplete upload.` : ins.error.message);
+          }
+          version += 1;
+          uploaded += 1;
+          report(index, "Uploaded");
+        } catch (error) {
+          report(index, error instanceof Error ? error.message : "Upload failed");
         }
       }
-      toast.success(design ? "Designs sent to the author" : "Uploaded");
-      await onChange();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Upload failed");
+      if (uploaded) await onChange();
+      if (uploaded === batch.length) toast.success(`${uploaded} of ${batch.length} uploaded`);
+      else toast.error(`${uploaded} of ${batch.length} uploaded`);
     } finally {
       setUploading(false);
       if (input.current) input.current.value = "";
@@ -96,7 +147,15 @@ export function ProjectFiles({
 
   async function remove(f: ProjectFile) {
     if (!window.confirm(`Remove ${f.name}?`)) return;
-    await supabase.storage.from("project-files").remove([f.storage_path]);
+    if (f.kind === SAMPLE_KIND) {
+      const { data, error } = await designClient.rpc("design_sample_in_use", { p_path: f.storage_path });
+      if (error || data) {
+        toast.error(error ? error.message : "This sample is someone’s favourite. Keep it until the author chooses another option.");
+        return;
+      }
+    }
+    const removal = await supabase.storage.from("project-files").remove([f.storage_path]);
+    if (removal.error) { toast.error(removal.error.message); return; }
     const { error } = await supabase.from("project_files").delete().eq("id", f.id);
     if (error) {
       toast.error(error.message);
@@ -105,7 +164,19 @@ export function ProjectFiles({
     await onChange();
   }
 
-  const List = ({ items, empty, review }: { items: ProjectFile[]; empty: string; review?: boolean }) => (
+  async function changeKind(file: ProjectFile, next: FileKind) {
+    if (next === file.kind) return;
+    if (!acceptsFile(next, file.name)) {
+      toast.error(`Choose a ${FILE_KIND_LABELS[next].toLowerCase()} file (${FILE_ACCEPT[next]})`);
+      return;
+    }
+    const { error } = await supabase.from("project_files").update({ kind: next }).eq("id", file.id);
+    if (error) { toast.error(error.message); return; }
+    toast.success("File type updated");
+    await onChange();
+  }
+
+  const renderList = ({ items, empty, review }: { items: ProjectFile[]; empty: string; review?: boolean }) => (
     <ul className={design ? "mt-3 grid gap-4 md:grid-cols-2" : "mt-3 space-y-2"}>
       {items.map((f) => (
         <li key={f.id} className="min-w-0 rounded-lg border border-border bg-paper px-3 py-2.5 text-sm">
@@ -133,7 +204,21 @@ export function ProjectFiles({
             )}
           </span>
          </div>
-          {review && f.kind === SAMPLE_KIND && <SamplePick file={f} canPick={!isStaff && !readOnly} projectId={projectId} onChange={onChange} />}
+          {!review && !readOnly && !isStaff && f.uploaded_by === userId && AUTHOR_KINDS.includes(f.kind as FileKind) &&
+            <Select value={f.kind} onValueChange={(value) => void changeKind(f, value as FileKind)}>
+              <SelectTrigger className="mt-2 w-48" aria-label={`Type for ${f.name}`}><SelectValue /></SelectTrigger>
+              <SelectContent>{AUTHOR_KINDS.map((value) => <SelectItem key={value} value={value}>{FILE_KIND_LABELS[value]}</SelectItem>)}</SelectContent>
+            </Select>}
+          {!review && f.kind === "manuscript" && onOpenManuscript && (
+            /\.(docx|txt)$/i.test(f.name)
+              ? <Button className="mt-2" size="sm" variant="outline" onClick={() => onOpenManuscript(f)}>Open in editor</Button>
+              : <p className="mt-2 text-xs text-muted-foreground">The team can convert this file for the shared manuscript.</p>
+          )}
+          {review && f.kind === SAMPLE_KIND && <SamplePick key={`${f.id}-${choices?.find((choice) => choice.sample_id === f.id)?.note ?? ""}`}
+            file={f} choice={choices?.find((choice) => choice.sample_id === f.id)} canPick={canPick} isStaff={isStaff}
+            busy={choosing} onPick={(selected, note) => changeChoice(designClient.rpc("set_design_favourite", {
+              p_project_id: projectId, p_sample_id: f.id, p_selected: selected, p_note: note,
+            }))} />}
           {review && f.kind !== SAMPLE_KIND && <FileReview file={f} canReview={!isStaff && !readOnly} projectId={projectId} onChange={onChange} />}
         </li>
       ))}
@@ -143,37 +228,84 @@ export function ProjectFiles({
 
   return (
     <div className="space-y-8">
-      {design && <PrintSizeHint projectId={projectId} />}
+      {design && showPrint && <PrintSizeHint projectId={projectId} />}
       {(!design || isStaff) && !readOnly && <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center">
-        <Select value={kind} onValueChange={(v) => setKind(v as FileKind)}>
+        <Select disabled={uploading} value={kind} onValueChange={(v) => setKind(v as FileKind)}>
           <SelectTrigger className="sm:w-52" aria-label="File type"><SelectValue /></SelectTrigger>
           <SelectContent>
             {kinds.map((k) => <SelectItem key={k} value={k}>{FILE_KIND_LABELS[k]}</SelectItem>)}
           </SelectContent>
         </Select>
-        <input ref={input} type="file" multiple accept={design ? ".jpg,.jpeg,.png,.webp,.gif,.avif,.pdf,.epub,.psd,.ai,.zip" : undefined} className="sr-only" onChange={(e) => upload(e.target.files)} aria-label="Choose files to upload" />
+        {design && kind === SAMPLE_KIND && (
+          <Select disabled={uploading} value={sampleType} onValueChange={(value) => setSampleType(value as DesignSampleType)}>
+            <SelectTrigger className="sm:w-44" aria-label="Sample design type"><SelectValue /></SelectTrigger>
+            <SelectContent>{sampleTypes.filter((value) => value !== "general").map((value) =>
+              <SelectItem key={value} value={value}>{DESIGN_SAMPLE_TYPES[value]}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
+        <input ref={input} type="file" multiple={!DELIVERABLE_KINDS.includes(kind)} accept={design ? ".jpg,.jpeg,.png,.webp,.gif,.avif,.pdf,.epub,.psd,.ai,.zip" : FILE_ACCEPT[kind]} className="sr-only" onChange={(e) => upload(e.target.files)} aria-label="Choose files to upload" />
+        <p className="text-sm text-muted-foreground">Up to {storageUploadLimitLabel} per file</p>
         <Button variant="brand" className="sm:ml-auto" onClick={() => input.current?.click()} disabled={uploading}>
           {uploading ? <Loader2 className="animate-spin" /> : <FileUp />} {design ? (kind === SAMPLE_KIND ? "Send design samples" : "Send finished design") : "Upload files"}
         </Button>
       </div>}
-      {design && <div>
-        <p className="eyebrow">Design samples</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {isStaff
-            ? "Send as many cover or layout options as you like. The author picks a favourite and can leave a note."
-            : "Options from our designers. Pick the one you like best and tell us why."}
-        </p>
-        <List items={samples} review empty={isStaff ? "No samples yet. Choose “Design sample” below and upload your options." : "Design options from our team will appear here."} />
-      </div>}
+      {results.length > 0 && (
+        <ul aria-live="polite" className="space-y-1 rounded-xl bg-paper p-3 text-sm">
+          {results.map((result, index) => <li key={index}><strong>{result.name}</strong> · {result.status}</li>)}
+        </ul>
+      )}
+      {design && <section className="space-y-5">
+        <header>
+          <h4 className="text-lg font-medium">Design samples</h4>
+          <p className="mt-1 text-sm text-muted-foreground">{isStaff
+            ? "Send options by type. The author’s choices and notes appear here after confirmation."
+            : "Pick one favourite for each type, then confirm your choices for the team."}</p>
+        </header>
+        {choicesFailed && samples.length > 0 && <p role="alert" className="text-sm text-destructive">Design choices couldn’t load.</p>}
+        {samples.length > 0 && !choicesFailed && !choices && <p role="status" className="text-sm text-muted-foreground">Loading design choices…</p>}
+        {samples.length === 0 && renderList({ items: [], empty: isStaff ? "Choose Design sample to send options." : "Design options from the team will appear here." })}
+        {sampleTypes.map((type) => {
+          const group = samples.filter((sample) => designSampleType(sample) === type);
+          if (!group.length) return null;
+          return (
+            <section key={type}>
+              <h5 className="font-semibold">{DESIGN_SAMPLE_TYPES[type]}</h5>
+              {renderList({ items: group, review: true, empty: "" })}
+            </section>
+          );
+        })}
+        {choices && !choicesFailed && samples.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-paper p-4">
+            <p role="status" className="text-sm">
+              {confirmed ? (waitingForFinalDesigns(choices, files)
+                ? (isStaff ? "Author choices confirmed. Prepare the final designs." : "Choices confirmed. Waiting for the team to prepare the final designs.")
+                : "Choices confirmed. Final designs are available below.")
+                : choicesClosed ? "Design selection is closed." : isStaff ? "Waiting for the author to confirm." : "Favourites are saved as you go. Confirm when you’re ready to send them."}
+            </p>
+            {canPick && <Button variant="brand" disabled={choosing || !hasFavouriteForEachType(samples, choices)} onClick={() =>
+              void changeChoice(designClient.rpc("confirm_design_choices", {
+                p_project_id: projectId, p_sample_ids: choices.map((choice) => choice.sample_id),
+              }), "Design choices confirmed")}>Confirm choices</Button>}
+            {confirmed && isStaff && !choicesClosed && !readOnly && <Button variant="outline" disabled={choosing} onClick={() => {
+              if (window.confirm("Reopen these choices so the author can revise and confirm them again?")) {
+                void changeChoice(designClient.rpc("reopen_design_choices", { p_project_id: projectId }), "Design choices reopened");
+              }
+            }}>Reopen choices</Button>}
+          </div>
+        )}
+      </section>}
       <div>
         <p className="eyebrow">{design ? "Finished designs" : "From the team · final files"}</p>
-        <List items={deliverables} review empty="Drafts, covers and final files from our team will appear here." />
+        {renderList({ items: deliverables, review: true, empty: "Deliveries from the team will appear here." })}
+        {history.length > 0 && <details className="mt-3 text-sm"><summary className="cursor-pointer">Earlier versions ({history.length})</summary>
+          {renderList({ items: history, empty: "" })}
+        </details>}
       </div>
       {!design && <div>
         <p className="eyebrow">{isStaff ? "From the author" : "Your files"}</p>
-        <List items={yours} empty={isStaff ? "The author hasn't uploaded anything yet." : "Upload your manuscript, recordings or reference material."} />
+        {renderList({ items: yours, empty: isStaff ? "The author hasn't uploaded anything yet." : "Upload your manuscript, recordings or reference material." })}
       </div>}
-      <p className="text-xs text-muted-foreground">Up to 200 MB per file. Uploading the same type again keeps earlier versions.</p>
+      <p className="text-xs text-muted-foreground">Up to {storageUploadLimitLabel} per file. A newer delivery of the same type replaces the version up for approval.</p>
     </div>
   );
 }
@@ -272,54 +404,45 @@ function PrintSizeHint({ projectId }: { projectId: string }) {
   );
 }
 
-function SamplePick({ file, canPick, projectId, onChange }: { file: ProjectFile; canPick: boolean; projectId: string; onChange: () => Promise<unknown> }) {
-  const [note, setNote] = useState(file.review_note ?? "");
+function SamplePick({ file, choice, canPick, isStaff, busy, onPick }: {
+  file: ProjectFile;
+  choice: DesignChoice | undefined;
+  canPick: boolean;
+  isStaff: boolean;
+  busy: boolean;
+  onPick: (selected: boolean, note: string) => Promise<boolean>;
+}) {
+  const [note, setNote] = useState(choice?.note ?? "");
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const fav = file.review_status === "favourite";
-
-  async function pick(next: boolean) {
-    setBusy(true);
-    const { error } = await supabase
-      .from("project_files")
-      .update({ review_status: next ? "favourite" : null, review_note: next ? note.trim().slice(0, 2000) || null : null })
-      .eq("id", file.id);
-    if (!error && next) {
-      await supabase.from("messages").insert({
-        project_id: projectId,
-        body: `My favourite sample is ${file.name} (Option ${file.version}).${note.trim() ? ` ${note.trim().slice(0, 2000)}` : ""}`,
-      });
-    }
-    setBusy(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success(next ? "Favourite sent to the team" : "Favourite removed");
-    setOpen(false);
-    await onChange();
-  }
-
   return (
     <div className="mt-2 border-t border-border pt-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs">
-          {fav
-            ? <span className="inline-flex items-center gap-1 font-semibold text-flame"><Heart className="h-3.5 w-3.5 fill-current" /> {canPick ? "Your favourite" : "Author's favourite"}</span>
-            : <span className="text-muted-foreground">{canPick ? "Not picked" : "Not picked by the author"}</span>}
-        </span>
+        {choice && <span className="inline-flex items-center gap-1 text-xs font-semibold text-flame">
+          <Heart className="h-3.5 w-3.5 fill-current" /> {choice.confirmed_at ? "Confirmed favourite" : "Your favourite"}
+        </span>}
         {canPick && !open && (
-          fav
-            ? <Button size="sm" variant="ghost" onClick={() => pick(false)} disabled={busy}>Unpick</Button>
-            : <Button size="sm" variant="brand" onClick={() => setOpen(true)} disabled={busy}><Heart /> Pick as favourite</Button>
+          <div className="flex gap-2">
+            {choice && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void onPick(false, "")}>Remove favourite</Button>}
+            <Button size="sm" variant={choice ? "outline" : "brand"} disabled={busy} onClick={() => setOpen(true)}
+              aria-label={choice ? `Edit note for ${file.name}` : `Pick ${file.name} as favourite`}>
+              {choice ? "Edit note" : "Pick as favourite"}
+            </Button>
+          </div>
         )}
       </div>
-      {fav && file.review_note && <p className="mt-1 text-xs text-muted-foreground">“{file.review_note}”</p>}
-      {open && (
-        <div className="mt-2 space-y-2">
-          <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional: what do you like, or what should change?" aria-label={`Note for ${file.name}`} />
+      {choice?.note && <p className="mt-1 whitespace-pre-wrap text-xs text-muted-foreground">{isStaff ? "Author note" : "Your note"} · {choice.note}</p>}
+      {canPick && open && (
+        <form className="mt-2 space-y-2" onSubmit={async (event) => {
+          event.preventDefault();
+          if (await onPick(true, note.trim())) setOpen(false);
+        }}>
+          <Textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} maxLength={2000}
+            placeholder="Optional note for the team" aria-label={`Note for ${file.name}`} />
           <div className="flex justify-end gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button size="sm" variant="brand" onClick={() => pick(true)} disabled={busy}>Send favourite</Button>
+            <Button size="sm" type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button size="sm" type="submit" variant="brand" disabled={busy}>Save favourite</Button>
           </div>
-        </div>
+        </form>
       )}
     </div>
   );

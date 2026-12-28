@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeIsbn, publishingComplete, PUBLISHING_CHECKS } from "./publishing";
+import { normalizeIsbn, publishingChecks, publishingComplete, PUBLISHING_CHECKS } from "./publishing";
 
 describe("ISBN records", () => {
   it("accepts a valid ISBN-13 with separators", () => {
@@ -17,5 +17,13 @@ describe("shared publishing checklist", () => {
     const checks = Object.fromEntries(PUBLISHING_CHECKS.map(({ id }) => [id, true]));
     expect(publishingComplete(checks)).toBe(true);
     expect(publishingComplete({ ...checks, proof: "true" })).toBe(false);
+  });
+  it("preserves the AI declaration when another checklist item changes", () => {
+    const saved = publishingChecks({ ai_declaration: true, proof: false });
+    expect(publishingChecks({ ...saved, proof: true })["ai_declaration"]).toBe(true);
+
+    const base = Object.fromEntries(PUBLISHING_CHECKS.map(({ id }) => [id, true]));
+    expect(publishingComplete(base, true)).toBe(false);
+    expect(publishingComplete({ ...base, ai_declaration: true }, true)).toBe(true);
   });
 });

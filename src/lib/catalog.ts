@@ -1,3 +1,4 @@
+import { storageUploadLimitLabel } from "@/lib/storage-limits";
 import type { SourceType } from "./pricing";
 
 export const SOURCE_OPTIONS: {
@@ -10,7 +11,7 @@ export const SOURCE_OPTIONS: {
     value: "idea",
     label: "Idea or outline",
     blurb: "You have the idea; our ghostwriters write the book with you.",
-    needs: "Ghostwriting is ₦2 per word of the finished book.",
+    needs: "The team will quote for ghostwriting based on your project details and target length.",
   },
   {
     value: "manuscript",
@@ -22,7 +23,7 @@ export const SOURCE_OPTIONS: {
     value: "audio",
     label: "Audio recording",
     blurb: "Talks, voice notes or sermons shaped into a readable book.",
-    needs: "Upload .mp3, .m4a or .wav files (up to 200 MB each).",
+    needs: `Upload .mp3, .m4a or .wav files (up to ${storageUploadLimitLabel} each).`,
   },
   {
     value: "monograph",
