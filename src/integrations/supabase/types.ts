@@ -50,6 +50,42 @@ export type Database = {
           },
         ]
       }
+      book_print_rates: {
+        Row: {
+          binding: string
+          paper: string
+          per_copy_minor: number
+          per_page_minor: number
+          project_id: string
+          trim_size: string
+        }
+        ComputedFields: never
+        Insert: {
+          binding: string
+          paper: string
+          per_copy_minor: number
+          per_page_minor: number
+          project_id: string
+          trim_size: string
+        }
+        Update: {
+          binding?: string
+          paper?: string
+          per_copy_minor?: number
+          per_page_minor?: number
+          project_id?: string
+          trim_size?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "book_print_rates_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       book_stage_overrides: {
         Row: {
           actor_id: string | null
@@ -613,6 +649,7 @@ export type Database = {
           id: string
           in_package: boolean
           price: number | null
+          print_page_count: number | null
           project_id: string
           quantity: number
           service_code: string
@@ -628,6 +665,7 @@ export type Database = {
           id?: string
           in_package?: boolean
           price?: number | null
+          print_page_count?: number | null
           project_id: string
           quantity?: number
           service_code: string
@@ -642,6 +680,7 @@ export type Database = {
           id?: string
           in_package?: boolean
           price?: number | null
+          print_page_count?: number | null
           project_id?: string
           quantity?: number
           service_code?: string
@@ -1574,6 +1613,23 @@ export type Database = {
           p_signed: boolean
         }
         Returns: string
+      }
+      set_book_print_rate: {
+        Args: {
+          p_book: string
+          p_per_copy_minor: number
+          p_per_page_minor: number
+        }
+        Returns: undefined
+      }
+      set_book_print_run: {
+        Args: {
+          p_book: string
+          p_copies: number
+          p_expected_unit_minor?: number
+          p_pages?: number
+        }
+        Returns: undefined
       }
       set_design_favourite: {
         Args: {

@@ -8,6 +8,7 @@ import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/ui/password-input";
 import { supabase } from "@/integrations/supabase/client";
 
 const searchSchema = z.object({
@@ -34,7 +35,8 @@ function safePath(p?: string) {
   if (!p) return "/dashboard";
   try {
     const url = new URL(p, window.location.origin);
-    if (url.origin !== window.location.origin) return "/dashboard";
+    if (url.origin !== window.location.origin || url.pathname.startsWith("//") ||
+        url.pathname === "/" || /^\/auth(?:\/|$)/.test(url.pathname)) return "/dashboard";
     return url.pathname + url.search;
   } catch {
     return "/dashboard";
@@ -59,13 +61,11 @@ function AuthPage() {
   const [sentTo, setSentTo] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: safePath(search.redirect), replace: true });
+      if (active && data.session) void navigate({ to: safePath(search.redirect), replace: true });
     });
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_IN" && session) navigate({ to: safePath(search.redirect), replace: true });
-    });
-    return () => data.subscription.unsubscribe();
+    return () => { active = false; };
   }, [navigate, search.redirect]);
 
   async function onSubmit(e: FormEvent) {
@@ -79,10 +79,12 @@ function AuthPage() {
           options: { emailRedirectTo: window.location.origin + "/dashboard", data: { full_name: name } },
         });
         if (error) throw error;
-        if (!data.session) setSentTo(email);
+        if (data.session) await navigate({ to: "/dashboard", replace: true });
+        else setSentTo(email);
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        await navigate({ to: safePath(search.redirect), replace: true });
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Something went wrong");
@@ -153,10 +155,17 @@ function AuthPage() {
                   <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="password">Password</Label>
-                  <Input
+                  <div className="flex items-center justify-between gap-3">
+                    <Label htmlFor="password">Password</Label>
+                    {mode === "signin" && (
+                      <Link to="/auth/reset" className="text-sm font-medium text-brand-deep hover:underline">
+                        Forgot password?
+                      </Link>
+                    )}
+                  </div>
+                  <PasswordInput
+                    key={mode}
                     id="password"
-                    type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
@@ -175,7 +184,10 @@ function AuthPage() {
                 <button
                   type="button"
                   className="font-semibold text-brand-deep underline-offset-4 hover:underline"
-                  onClick={() => setMode(mode === "signup" ? "signin" : "signup")}
+                  onClick={() => {
+                    setPassword("");
+                    setMode(mode === "signup" ? "signin" : "signup");
+                  }}
                 >
                   {mode === "signup" ? "Sign in" : "Create an account"}
                 </button>
